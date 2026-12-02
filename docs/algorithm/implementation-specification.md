@@ -12,8 +12,8 @@
 
 | 项 | 值 |
 |---|---|
-| 框架 | PyTorch（不新增依赖） |
-| Python | 3.11 |
+| 框架 | PyTorch 2.15.0+cpu / TorchVision 0.29.2+cpu（conda 环境 `arcface-a`，不新增依赖） |
+| Python | 3.13.18（conda 环境 `arcface-a`） |
 | 骨干 | ResNet18 |
 | 输入 | $[B, 3, 112, 112]$ RGB，float32 |
 | 嵌入维度 | 512 |

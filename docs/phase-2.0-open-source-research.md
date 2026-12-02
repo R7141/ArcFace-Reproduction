@@ -4,6 +4,12 @@
 >
 > 调研时间：2026-12-01。所有结论均来自本次实际读取的文件；未能读取或未能验证的内容
 > 在第 9 节单独列出，不做推测性陈述。
+>
+> **修订记录（2026-12-02）**：更正 TorchVision 环境记录。原文「0.29.2+cpu 本机未
+> 安装」为错误推断——该版本实际安装在 conda 环境 `A:\Miniconda3\envs\arcface-a`，
+> 调研时 PATH 上的 `python` 指向了另一份 0.29.1+cpu 安装。阶段 2.2 起全部测试已在
+> `arcface-a`（Python 3.13.18 / PyTorch 2.15.0+cpu / TorchVision 0.29.2+cpu）下复跑
+> 通过；两者 `resnet.py` 同为 39,905 B，关键行号一致。
 
 ---
 
@@ -13,7 +19,7 @@
 |---|---|---|---|
 | InsightFace | `deepinsight/insightface` | `master` 分支（2026-12-01 抓取） | GitHub Raw / API（经代理） |
 | arcface-pytorch | `ronghuaiyang/arcface-pytorch` | `master` 分支，tree SHA `47ace80b128042cd8d2efd408f55c5a3e156b032` | 同上 |
-| TorchVision | `pytorch/vision` | **调研读取：0.29.1+cpu**（本机 `site-packages` 实际安装）；**项目声明环境：0.29.2+cpu** | 本地文件读取 |
+| TorchVision | `pytorch/vision` | **调研读取：0.29.1+cpu**（调研时 PATH 上的独立安装）；**项目实际环境：0.29.2+cpu**（`A:\Miniconda3\envs\arcface-a`） | 本地文件读取 |
 
 说明：
 
@@ -24,11 +30,12 @@
    本地 TorchVision 文件给出行号。
 3. 各仓库 README 中提到的额外模块（如 InsightFace 的 MXNet 实现、ONNX 导出、
    `recognition/arcface_mxnet/`）**本次未阅读**，报告中不涉及。
-4. **TorchVision 版本区分（重要）**：本报告实际读取的是 **0.29.1+cpu**
-   （`torchvision.__version__` 实测，来自本机 `site-packages`）；项目任务书声明的
-   开发环境是 **0.29.2+cpu**。二者**不是同一版本**。本报告关于 ResNet 结构、
-   `resnet18` 签名、许可证的全部结论均基于 0.29.1+cpu；迁移到 0.29.2+cpu 时应在
-   阶段 2.1 重新核对（patch 版本通常不改变这些公开 API，但本报告不将其视为已验证）。
+4. **TorchVision 版本区分（重要）**：本报告实际读取的是 **0.29.1+cpu**（调研时
+   PATH 上的 `python` 指向独立安装 `A:\新建文件夹`）；项目实际环境是 conda 环境
+   `A:\Miniconda3\envs\arcface-a` 中的 **0.29.2+cpu**。二者**不是同一版本**，但
+   `torchvision/models/resnet.py` 同为 39,905 B，`BasicBlock` / `ResNet` /
+   `avgpool` / `fc` / `resnet18` 的行号完全一致（59 / 166 / 205 / 206 / 684）。
+   阶段 2.2 起已在 0.29.2 下复跑全部测试并通过。
 
 ---
 
@@ -70,9 +77,10 @@
 补充：`pytorch/vision` 的 `test/test_models.py` 经 API 确认存在（37,841 B），
 但内容以 base64 返回、**未完整阅读**，故本报告不引用其内部断言细节。
 
-> 版本提示：本节所有代码位置与行为描述均来自 **0.29.1+cpu**。项目声明的
-> **0.29.2+cpu** 本次未安装、未读取，二者不可混写。许可证文件的路径同样属于
-> 0.29.1+cpu 的 `dist-info`。
+> 版本提示：本节所有代码位置与行为描述来自 **0.29.1+cpu**（调研时 PATH 上的
+> 独立安装）。项目实际环境为 **0.29.2+cpu**（`A:\Miniconda3\envs\arcface-a`），
+> 其 `resnet.py` 同为 39,905 B、关键行号一致；阶段 2.2 起已在 0.29.2 下复跑通过。
+> 许可证文件的路径属于 0.29.1+cpu 的 `dist-info`。
 
 ---
 
@@ -284,7 +292,7 @@ output *= self.s
 | **论文明确写出** | 最后一层卷积之后使用 BN–Dropout–FC–BN，得到 512-D 嵌入 | §3.1，p.4694 原文（上引） |
 | **论文未写出** | 卷积特征图如何变成向量：GAP 还是 flatten | 全文无 pooling/GAP 表述；该句对两者都「字面兼容」 |
 | **参考实现 A** | InsightFace：最后一层卷积 → `BN2d(512)` → flatten `7×7×512` → `Linear(25088,512)` → `BN1d(512)`（weight 冻结） | `recognition/arcface_torch/backbones/iresnet.py` 实际代码 |
-| **参考实现 B** | TorchVision ResNet：`AdaptiveAvgPool2d((1,1))` → flatten → `fc` | 本地 `resnet.py` 第 205–206 行（0.29.1+cpu） |
+| **参考实现 B** | TorchVision ResNet：`AdaptiveAvgPool2d((1,1))` → flatten → `fc` | 本地 `resnet.py` 第 205–206 行（0.29.1+cpu；0.29.2 行号一致） |
 | **本项目选择** | GAP → `BN1d(512)` → `Dropout(0.4)` → `Linear(512,512)` → `BN1d(512)` | 工程决策，见 §2.4.4 |
 
 #### 2.4.4 为什么本项目仍选 GAP（工程理由，不归因于论文）
@@ -524,7 +532,7 @@ tests/
 | 7 | InsightFace 根目录是否存在 `LICENSE` 的其它命名 | contents API 未列出任何 license 文件；`/license` 返回 404。MIT 结论来自 README |
 | 8 | 数据集（CASIA-WebFace / LFW）的许可证 | 未调研，本报告不涉及 |
 | 9 | 两个参考实现在 Windows + CPU 下的可运行性 | 未运行；仅从代码中的 `device='cuda'`、`nccl` 等字面量判断不可直接运行 |
-| 10 | TorchVision **0.29.2+cpu** 的行为 | 该项目声明版本本机未安装；本报告全部 TorchVision 结论基于 **0.29.1+cpu**，二者未混用 |
+| 10 | TorchVision **0.29.2+cpu** 的行为 | **已核实**：0.29.2+cpu 安装在 `A:\Miniconda3\envs\arcface-a`；调研读取的是 0.29.1+cpu，二者 `resnet.py` 行号一致，阶段 2.2 已在 0.29.2 下复跑通过 |
 | 11 | 论文是否使用 GAP | **已核实：论文未提及 GAP**（全文无 `pooling`/`GAP`/`global`）；此项不再是未核实内容，见 §2.4 |
 
 ---
