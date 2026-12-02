@@ -1,0 +1,4 @@
+-r requirements.txt
+
+# Test runner used by both members (unittest is also supported).
+pytest>=8

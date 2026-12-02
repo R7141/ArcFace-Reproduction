@@ -13,6 +13,12 @@ No dataset is downloaded or committed by this package.
 """
 
 from .dataset import CasiaWebFaceDataset, ImageLoadError, build_dataloader
+from .integrity import (
+    RecordBundleReport,
+    VerificationReport,
+    inspect_record_bundle,
+    inspect_verification_bins,
+)
 from .manifest import (
     BuildResult,
     DataPipelineError,
@@ -31,6 +37,30 @@ from .manifest import (
     write_manifest,
 )
 from .preprocessing import INPUT_SIZE, MEAN, STD, build_transform, preprocess_image
+from .recordio import (
+    NotAnImageRecord,
+    RecordHeader,
+    RecordIOError,
+    RecordIOReader,
+    read_index,
+)
+from .train_list import (
+    LstEntry,
+    LstError,
+    annotated_entries,
+    build_class_mapping,
+    check_label_consistency,
+    read_train_lst,
+)
+from .verification import (
+    SIX_BINS,
+    VerificationError,
+    VerificationPairDataset,
+    VerificationSet,
+    decode_face,
+    load_verification_set,
+)
+from .webface import ImageShapeError, WebFaceAlignmentError, WebFaceRecordDataset
 
 __all__ = [
     "CasiaWebFaceDataset",
@@ -56,4 +86,29 @@ __all__ = [
     "STD",
     "build_transform",
     "preprocess_image",
+    # RecordIO adapter (InsightFace faces_webface_112x112 bundle)
+    "RecordIOReader",
+    "RecordHeader",
+    "RecordIOError",
+    "NotAnImageRecord",
+    "read_index",
+    "LstEntry",
+    "LstError",
+    "read_train_lst",
+    "annotated_entries",
+    "build_class_mapping",
+    "check_label_consistency",
+    "WebFaceRecordDataset",
+    "WebFaceAlignmentError",
+    "ImageShapeError",
+    "VerificationSet",
+    "VerificationPairDataset",
+    "VerificationError",
+    "load_verification_set",
+    "decode_face",
+    "SIX_BINS",
+    "RecordBundleReport",
+    "VerificationReport",
+    "inspect_record_bundle",
+    "inspect_verification_bins",
 ]
