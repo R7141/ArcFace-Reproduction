@@ -6,27 +6,37 @@ Usage::
         --root data/raw/casia-webface \
         --manifest data/manifests/casia_train.csv \
         --class-to-idx data/manifests/class_to_idx.json \
-        --limit 5
+        --limit 5 --seed 42
 
-Checks header, labels, file existence and prints a small sample plus per-class
-statistics. Exits non-zero on the first validation error.
+Checks header, labels, file existence, then loads a deterministic random sample
+and verifies RGB / 112x112 / float32 / range [-1,1]. Exits non-zero if any check
+fails (validation or sampled image).
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
-from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from data_pipeline import (  # noqa: E402
     ManifestError,
-    load_class_to_idx,
-    read_manifest,
-    validate_manifest,
+    format_failures,
+    format_sample_summary,
+    inspect_manifest,
 )
+
+
+def _non_negative_int(value: str) -> int:
+    """argparse type: reject negative sampling sizes with a clear message."""
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError(
+            "must be >= 0 (0 disables image sampling)"
+        )
+    return number
 
 
 def parse_args() -> argparse.Namespace:
@@ -43,39 +53,55 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="skip checking that every referenced image exists",
     )
-    parser.add_argument("--limit", type=int, default=5, help="sample rows to print")
+    parser.add_argument(
+        "--limit",
+        type=_non_negative_int,
+        default=5,
+        help="sample size (0 disables image sampling)",
+    )
+    parser.add_argument("--seed", type=int, default=42, help="sampling seed")
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
     try:
-        mapping = (
-            load_class_to_idx(args.class_to_idx) if args.class_to_idx else None
-        )
-        count = validate_manifest(
-            args.manifest,
+        report = inspect_manifest(
             args.root,
-            mapping,
+            args.manifest,
+            class_to_idx_path=args.class_to_idx,
             check_files=not args.no_check_files,
+            limit=args.limit,
+            seed=args.seed,
         )
-        records = read_manifest(args.manifest)
     except ManifestError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    counts = Counter(record.identity for record in records)
-    sizes = sorted(counts.values())
+    summary = report.summary
     print(f"manifest : {args.manifest}")
     print(f"root     : {args.root}")
-    print(f"records  : {count}")
-    print(f"classes  : {len(counts)}")
-    print(f"per-class: min={sizes[0]} median={sizes[len(sizes) // 2]} max={sizes[-1]}")
-    if mapping is not None:
-        print(f"mapping  : {len(mapping)} identities")
+    print(f"records  : {summary['records']}")
+    print(f"classes  : {summary['classes']}")
+    print(
+        "per-class: min={min} median={median} max={max}".format(
+            **summary["per_class"]
+        )
+    )
     print()
-    for record in records[: max(0, args.limit)]:
+
+    for record in report.sample:
         print(f"  {record.label:>6d}  {record.identity:<24s} {record.relative_path}")
+
+    check = report.check
+    if check.checked:
+        print()
+        print(f"sample   : {format_sample_summary(check)}")
+    if check.failures:
+        print("failed images:", file=sys.stderr)
+        for line in format_failures(check):
+            print(f"  {line}", file=sys.stderr)
+        return 1
     return 0
 
 

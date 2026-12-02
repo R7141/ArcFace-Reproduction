@@ -5,6 +5,12 @@ Pipeline: RGB -> resize 112x112 -> float [0,1] -> (x - 0.5) / 0.5 -> [-1,1].
 The contract deliberately fixes these values because the ArcFace paper does not
 specify them; the data pipeline, training, evaluation and demo must all use this
 function (or an identical transform).
+
+**Five-point alignment is NOT implemented here.** This module assumes the input
+images are already aligned and roughly square (the common CASIA-WebFace
+distribution). If a data source is not aligned, this transform only resizes and
+must not be described as satisfying the paper's alignment step; see
+``docs/data-pipeline.md`` section 8 for the gap and options.
 """
 
 from __future__ import annotations
