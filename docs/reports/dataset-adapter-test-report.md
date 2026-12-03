@@ -2,13 +2,23 @@
 
 | 项 | 值 |
 |---|---|
-| 报告日期 | 2026-12-02 |
+| 报告日期 | 2026-12-02（B 首轮）/ 2026-12-03（A RC2 复核） |
 | 分支 | `feature/dataset-adapter`（基于 `2219f76`） |
-| 机器 | 成员 B，Windows 11，RTX 5070 Laptop |
-| 数据集 | InsightFace `faces_webface_112x112`（本地 `E:\E盘桌面\机器学习\大作业\faces_webface_112x112\faces_webface_112x112`） |
-| 结论 | **结构完整，读写可用，未发现损坏；58 项新增测试全过，全量 192 项无回归** |
+| 机器 | 成员 B：Windows 11 + RTX 5070；成员 A RC2：Windows 11 + CPU（`arcface-a`） |
+| 数据集 | InsightFace `faces_webface_112x112`（B：`E:\E盘桌面\...`；A RC2：`A:\桌面\机器学习\faces_webface_112x112`） |
+| 结论 | 成员 B 首轮：58 项新增、192 项全量通过；**成员 A RC2：合成 57 项，全量 200 项 passed（设置 `ARCFACE_DATASET_ROOT` 时 0 skipped）** |
 
 > 本报告区分「**实测结果**」与「**未验证事项**」。未实测的内容一律列入 §7，不臆测。
+>
+> **RC1 修订（2026-12-03）**：新增 idx key 与 header sequence 校验、`sample` 模式记录数不足检测、
+> 空 `train.lst` / 无标注行处理、`.bin` pickle 安全说明。合成测试增至 57 项；本次只在成员 A
+> 机器运行合成测试，真实数据 9 项因未设置 `ARCFACE_DATASET_ROOT` 而 **skip（不是 pass）**。
+> 当前分支全量为 **200 项：191 passed、9 skipped**。§3–§6 为成员 B 上一轮真实数据实测记录，
+> 本次未重跑。
+>
+> **RC2 修订（2026-12-03）**：成员 A 已取得同一份数据并完成真实数据复核，结果见 §5.1；
+> `property` 的 SHA-256 已补入 §4.1。真实数据 9 项全部 passed，全量 200 项 passed
+> （设置 `ARCFACE_DATASET_ROOT` 时，0 skipped）。
 
 ---
 
@@ -54,6 +64,8 @@ python scripts/check_insightface_dataset.py --root "<...>" --scan boundary --sam
 192 passed, 31 subtests passed in 43.51s
 ```
 
+> 该 192 项为成员 B 首轮结果；成员 A 的 RC2 复核结果（200 项，0 skipped）见 §5.1。
+
 | 测试文件 | 通过数 | 来源 |
 |---|---:|---|
 | `test_backbone.py` | 23（+4 subtests） | 既有（Stage 2） |
@@ -92,6 +104,7 @@ python scripts/check_insightface_dataset.py --root "<...>" --scan boundary --sam
 | `train.rec` | 2,726,043,620 | `55006b18e9ed4b28e11ecbe23dc8bdf6b463b47cf07abf22d2f2e291742e143d` |
 | `train.idx` | 8,707,814 | `ff504de074012d93ee0a08f660dba209aacf5f8c379b7c097f85917dc2e524f9` |
 | `train.lst` | 73,167,925 | `1993f07950ab1118d7f0b1ce80445659edcff28d2be4875fa4e5bf38a85bcb6a` |
+| `property` | 14 | `835cd9603d65bf38aa2631ab50a212df3049908a1918aa56d028b55a06b3bd7a` |
 
 ### 4.2 规模与结构
 
@@ -134,6 +147,42 @@ python scripts/check_insightface_dataset.py --root "<...>" --scan boundary --sam
 
 六个数据集均满足 `图片数 = 配对数 × 2`，未发现缺失或尺寸不符。
 
+### 5.1 成员 A RC2 真实数据复核（2026-12-03）
+
+环境：Windows 11、`A:\Miniconda3\envs\arcface-a\python.exe`、Python 3.13.18、
+PyTorch 2.15.0+cpu、CUDA 不可用。
+数据目录：`A:\桌面\机器学习\faces_webface_112x112`；`train.rec / .idx / .lst / property`
+的 SHA-256 与 §4.1 完全一致。
+
+| 指标 | 实测值 |
+|---|---:|
+| `train.idx` 记录数 | 501,196 |
+| `train.lst` 行数（17 列 / 3 列） | 494,149（490,623 / 3,526） |
+| 实际图像记录 | 490,623 |
+| 占位记录 | 10,573 |
+| 身份数 | 10,572 |
+| `alignment_ok` | **True** |
+| `sequence_checked` | 490,623 |
+| `sequence_mismatches` | **0** |
+| `problems` | **[]** |
+| boundary 模式解码抽样 | 2,000 / 2,000（112×112） |
+| Dataset 抽样（含标签） | 2,000 / 2,000，标签 0 处不一致 |
+| 真实数据测试 | 9 项 passed（30.85 s） |
+| 全量测试（设置环境变量） | 200 项 passed（47.89 s，0 skipped） |
+
+六个 `.bin` 的存储类型与单图数组形状（实测）：
+
+| 文件 | 元素类型 | 单图数组形状 |
+|---|---|---|
+| `lfw.bin` | `bytes` | — |
+| `agedb_30.bin` | `numpy.ndarray` | `(5156, 1)` |
+| `cfp_ff.bin` | `numpy.ndarray` | `(6866, 1)` |
+| `cfp_fp.bin` | `numpy.ndarray` | `(7948, 1)` |
+| `calfw.bin` | `numpy.ndarray` | `(5488, 1)` |
+| `cplfw.bin` | `numpy.ndarray` | `(6942, 1)` |
+
+**CPLFW 的最终记录为 `(6942, 1)`**，与 §5 的 12,000 图 / 6,000 对一致；本节表格为准。
+
 ---
 
 ## 6. 接口适配验证（实测）
@@ -157,6 +206,7 @@ python scripts/check_insightface_dataset.py --root "<...>" --scan boundary --sam
 | 项 | 原因 | 影响 |
 |---|---|---|
 | 逐张图像内容与原始 JPEG 比对 | 包内无原始未裁剪图，`train.lst` 的源路径（`/raid5data/...`）在本机不存在 | 序号对齐只能靠「数量一致 + 边界 + 标签一致」间接证明，**无法逐张证明** |
+| idx key 与 header sequence 的全量一致性 | RC1 新增检查；本次未在真实数据上执行（9 项真实测试 skip） | `--scan boundary` 会逐条比对，需在 B 机对 490,623 条图像记录复跑确认 |
 | GPU 数据加载吞吐（img/s） | 本轮只做正确性测试，未做基准测试 | 训练前需单独测 `num_workers` 与 `pin_memory` 组合 |
 | LFW 官方 10-fold 评估流程 | 本分支只提供数据读取，评估逻辑属 Stage 3.4 | 阈值选择、ROC/AUC/EER 未验证 |
 | 成员 A 机器上的复跑 | 本报告仅覆盖成员 B 的机器 | 需 A 侧按 §2 命令复跑一次 |
@@ -193,3 +243,5 @@ python scripts/check_insightface_dataset.py --root $env:ARCFACE_DATASET_ROOT `
 2. 可用训练图片为 **490,623**，不是 501,196（含占位记录），也不是 494,149（含 3 列行）。
 3. `train.lst` 的 3 列行与 17 列行**交错**分布，不能简单按行号截断。
 4. 数据集不入库：`.gitignore` 已排除 `*.rec / *.idx / *.lst / *.bin` 与图片后缀。
+5. `.bin` 为 Python pickle，只允许读取可信来源；读取器不支持原始 RGB 像素数组。
+6. 本分支**不包含** LFW 官方 10-fold 评估结果，也**不包含** GPU 吞吐结论；相关条目见 §7。

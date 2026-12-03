@@ -75,6 +75,8 @@ faces_webface_112x112/
 
 `train.idx` 为文本：每行 `<key>\t<byte offset>`。偏移严格递增；但 key 不保证有序
 （随包文件中后段有一块 key 从 0 重新开始），因此读取时只使用文件顺序。
+读取器保留 `key ↔ offset` 对应关系；完整性检查会在图像记录上比对
+`header sequence` 与 idx key，尾部占位块的 key 重启不参与该比对。
 
 ### 3.2 尾部占位记录
 
@@ -96,6 +98,10 @@ faces_webface_112x112/
 - `images`：每张人脸一个 JPEG blob。`lfw.bin` 存 `bytes`（Python 2 pickle），
   其余 5 个存 `numpy.uint8` 数组（shape `(N, 1)`，同样是 JPEG 字节）。
 - `issame`：每对一个 `bool`，`True` 表示同一身份。
+
+**安全提示**：`.bin` 是 Python `pickle`，反序列化可能执行任意代码。只允许读取
+官方数据集分发渠道获得的文件，**不得**加载用户上传或来源不明的 `.bin`。
+读取器只支持 JPEG 字节（`bytes` 或承载 JPEG 的 uint8 数组），不支持原始 RGB 像素数组。
 
 第 `i` 对 = `images[2i]` 与 `images[2i+1]`。验证集标签是「同/不同」，**不得**并入
 训练分类头的 `class_to_idx`。
@@ -140,8 +146,12 @@ python scripts/check_insightface_dataset.py --root <...>/faces_webface_112x112 \
     --scan boundary --sample 2000 --json report.json
 ```
 
-- `--scan boundary`：逐条走完记录头，给出**准确**图像数（约 30–60 秒）；
-- `--scan sample`：只探测边界附近 3 条记录（秒级，用于 CI）；
+- `--scan boundary`：逐条走完记录头，给出**准确**图像数（约 30–60 秒），并逐条核对
+  `header sequence` 与 idx key；
+- `--scan sample`：探测边界附近记录并抽样解码（秒级，用于 CI）。若索引记录数少于
+  `train.lst` 标注图像数，直接判定对齐失败；越界探针不会被当作成功；
+- **空清单**：`train.lst` 为空，或没有任何 17 列标注行时，报告明确写入 `problems`
+  并令 `alignment_ok=False`，不会构造 record 0 / record -1 探针，也不会被当作有效数据集；
 - 退出码：0 = 未发现结构问题，1 = 有问题（可直接作为训练前闸门）。
 
 ---
@@ -181,3 +191,7 @@ python scripts/check_insightface_dataset.py --root <...>/faces_webface_112x112 \
 | 源路径不可用 | `train.lst` 的 `/raid5data/...` 在本机不存在，只能按序号对齐 |
 | 逐条内容比对未做 | 没有原始 JPEG 可供逐张比对，对齐只能靠数量 + 边界 + 标签一致性 |
 | `.bin` 无身份名 | 只有 `issame` 标签，无法按身份统计 |
+| 空清单 | `train.lst` 为空或无 17 列标注行时判为无效；不得据此启动训练 |
+| `.bin` 为 pickle | 仅可读取可信来源；不支持原始 RGB 像素数组 |
+| LFW 10-fold 评估 | 本分支只提供数据读取，未实现或声称已完成十折评估 |
+| GPU 吞吐 | 未做基准测试，报告中不提供吞吐结论 |

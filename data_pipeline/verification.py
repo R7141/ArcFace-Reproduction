@@ -18,6 +18,11 @@ The shipped bundle pairs are::
 
 Verification labels are *not* classification labels and must never be merged
 into ``class_to_idx`` (``docs/model-interface-contract.md`` section 6.5).
+
+Security note: ``.bin`` files are Python pickles.  ``pickle`` can execute
+arbitrary code while unpickling, so only files from a trusted source (the
+official dataset distribution) may be loaded.  Do not point this loader at
+untrusted or user-uploaded files.
 """
 
 from __future__ import annotations
@@ -64,9 +69,9 @@ class VerificationError(DataPipelineError):
 def decode_face(raw: object, *, source: str = "") -> Image.Image:
     """Decode one pickled face blob into an RGB :class:`PIL.Image.Image`.
 
-    Accepts ``bytes`` / ``bytearray`` and ``numpy.ndarray`` of ``uint8`` whose
-    bytes are a JPEG.  A raw ``RGB`` pixel array is accepted as well, which
-    keeps the loader usable for future bundles that store decoded pixels.
+    Accepted payloads are ``bytes`` / ``bytearray`` / ``memoryview`` and
+    ``numpy.ndarray`` of ``uint8`` **whose bytes form a JPEG**.  Raw RGB pixel
+    arrays are not supported; they fail with :class:`VerificationError`.
     """
 
     if isinstance(raw, Image.Image):
@@ -95,7 +100,7 @@ def decode_face(raw: object, *, source: str = "") -> Image.Image:
             raise VerificationError(f"{source}: JPEG failed to decode: {exc}") from exc
 
     raise VerificationError(
-        f"{source}: payload is neither a JPEG nor a raw pixel array "
+        f"{source}: payload is not a JPEG byte stream "
         f"(first bytes {blob[:8].hex()})"
     )
 
@@ -137,7 +142,10 @@ class VerificationSet:
 
 
 def load_verification_set(path: PathLike, *, name: str | None = None) -> VerificationSet:
-    """Load one ``.bin`` bundle and validate its structure."""
+    """Load one ``.bin`` bundle and validate its structure.
+
+    The file is a pickle; only load it from a trusted dataset source.
+    """
 
     path = Path(path)
     if not path.is_file():

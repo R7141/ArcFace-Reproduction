@@ -28,7 +28,13 @@ from typing import Dict, List, Optional, Tuple, Union
 
 from .manifest import DataPipelineError, file_sha256
 from .recordio import RecordIOError, RecordIOReader
-from .train_list import annotated_entries, build_class_mapping, check_label_consistency, read_train_lst
+from .train_list import (
+    LstError,
+    annotated_entries,
+    build_class_mapping,
+    check_label_consistency,
+    read_train_lst,
+)
 from .verification import SIX_BINS, VerificationError, VerificationSet, load_verification_set
 
 __all__ = [
@@ -71,6 +77,8 @@ class RecordBundleReport:
     per_identity_max: Optional[int] = None
     class_to_idx_sha256: Optional[str] = None
     problems: Tuple[str, ...] = ()
+    sequence_checked: int = 0
+    sequence_mismatches: int = 0
 
     @property
     def decode_rate_pct(self) -> Optional[float]:
@@ -107,6 +115,12 @@ class VerificationReport:
 
 def _size_key(image) -> str:  # type: ignore[no-untyped-def]
     return f"{image.width}x{image.height}"
+
+
+def _listing_is_blank(path: Path) -> bool:
+    """True when ``train.lst`` has no non-empty lines (only blank/whitespace)."""
+    with path.open("r", encoding="utf-8", errors="strict") as handle:
+        return all(not line.strip() for line in handle)
 
 
 def _decode(jpeg: bytes) -> Tuple[bool, Optional[Tuple[int, int]]]:
@@ -148,10 +162,28 @@ def inspect_record_bundle(
         if not path.is_file():
             raise FileNotFoundError(f"dataset file not found: {path}")
 
-    entries = read_train_lst(lst_path)
+    try:
+        entries = read_train_lst(lst_path)
+    except LstError:
+        if not _listing_is_blank(lst_path):
+            raise
+        entries = []
     image_rows = annotated_entries(entries)
-    mapping = build_class_mapping(entries)
-    mismatches = check_label_consistency(entries, mapping)
+    if entries:
+        mapping = build_class_mapping(entries)
+        mismatches = check_label_consistency(entries, mapping)
+    else:
+        mapping = {}
+        mismatches = []
+    if not entries:
+        problems.append(
+            f"{lst_path.name}: listing is empty; no training identities or rows"
+        )
+    elif not image_rows:
+        problems.append(
+            f"{lst_path.name}: no annotated image rows; "
+            "an empty training listing is not a valid dataset"
+        )
     if mismatches:
         problems.append(
             f"{len(mismatches)} listing row(s) disagree with the class mapping "
@@ -159,29 +191,58 @@ def inspect_record_bundle(
         )
 
     reader = RecordIOReader(rec_path, idx_path)
+    image_rows_count = len(image_rows)
+    sequence_checked = 0
+    sequence_mismatches: List[Tuple[int, int, int]] = []
+
     if scan == "boundary":
-        image_records = reader.count_leading_images()
+        leading = reader.scan_leading_images()
+        image_records = leading.count
+        sequence_checked = leading.count
+        sequence_mismatches = list(leading.sequence_mismatches)
         header_scan = "full boundary walk"
     else:
-        # Cheap probes around the expected image/placeholder boundary.
-        image_rows_count = len(image_rows)
-        checks = [
-            (0, True),
-            (image_rows_count - 1, True),
-            (image_rows_count, False),
-        ]
         ok = True
-        for index, expected_image in checks:
-            if 0 <= index < len(reader) and reader.is_image(index) != expected_image:
-                ok = False
-                problems.append(
-                    f"record {index} is {'an image' if expected_image is False else 'not an image'}"
-                )
-        image_records = image_rows_count if ok else -1
+        total_records = len(reader)
+        if image_rows_count == 0:
+            # No annotated rows: there is no meaningful boundary to probe.
+            # Record this explicitly instead of building record 0 / -1 probes.
+            ok = False
+            image_records = 0
+        elif total_records < image_rows_count:
+            # A short index makes the boundary probes below meaningless: the
+            # last annotated rows simply have no record.  Never let skipped
+            # out-of-range probes count as a successful alignment check.
+            ok = False
+            image_records = total_records
+            problems.append(
+                f"RecordIO index has {total_records} record(s) but "
+                f"{lst_path.name} annotates {image_rows_count} image row(s): "
+                "alignment cannot hold"
+            )
+        else:
+            checks = [(0, True), (image_rows_count - 1, True)]
+            if total_records > image_rows_count:
+                checks.append((image_rows_count, False))
+            for index, expected_image in checks:
+                if not 0 <= index < total_records:
+                    ok = False
+                    problems.append(
+                        f"boundary probe at record {index} is outside the index "
+                        f"({total_records} record(s))"
+                    )
+                    continue
+                if reader.is_image(index) != expected_image:
+                    ok = False
+                    problems.append(
+                        f"record {index} is "
+                        f"{'an image' if expected_image is False else 'not an image'}"
+                    )
+            image_records = image_rows_count if ok else -1
         header_scan = "sampled boundary probes"
 
     placeholder_records = max(len(reader) - max(image_records, 0), 0)
-    alignment_ok = image_records == len(image_rows)
+    alignment_ok = image_rows_count > 0 and image_records == image_rows_count
     if not alignment_ok:
         problems.append(
             f"{image_records} image record(s) vs {len(image_rows)} annotated "
@@ -192,6 +253,19 @@ def inspect_record_bundle(
     rng = random.Random(seed)
     candidates = list(range(min(image_records, len(reader)))) if image_records > 0 else []
     picked = rng.sample(candidates, min(sample, len(candidates))) if candidates else []
+
+    if scan == "sample":
+        probe_indices = [0]
+        if image_rows_count:
+            probe_indices.append(image_rows_count - 1)
+        for index in sorted(set(probe_indices) | set(picked)):
+            if 0 <= index < len(reader) and reader.is_image(index):
+                sequence_checked += 1
+                header = reader.header(index)
+                key = reader.key(index)
+                if header.sequence != key:
+                    sequence_mismatches.append((index, key, header.sequence))
+
     decode_ok = 0
     decode_failed = 0
     sizes: Counter[str] = Counter()
@@ -212,6 +286,14 @@ def inspect_record_bundle(
         problems.append(
             "unexpected decoded sizes: "
             + ", ".join(f"{k} ({v})" for k, v in sorted(unexpected_sizes.items()))
+        )
+
+    if sequence_mismatches:
+        first_index, first_key, first_sequence = sequence_mismatches[0]
+        problems.append(
+            f"{len(sequence_mismatches)} image record(s) have a header sequence "
+            f"that differs from the idx key (first: record {first_index}, "
+            f"key {first_key}, sequence {first_sequence})"
         )
 
     counts = Counter(entry.identity for entry in image_rows)
@@ -244,6 +326,8 @@ def inspect_record_bundle(
         per_identity_max=max(values) if values else None,
         class_to_idx_sha256=mapping_sha,
         problems=tuple(problems),
+        sequence_checked=sequence_checked,
+        sequence_mismatches=len(sequence_mismatches),
     )
 
 

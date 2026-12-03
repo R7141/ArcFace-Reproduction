@@ -31,6 +31,7 @@ from data_pipeline.recordio import (
     RecordIOError,
     RecordIOReader,
     read_index,
+    read_index_entries,
 )
 from data_pipeline.train_list import (
     LstError,
@@ -42,6 +43,7 @@ from data_pipeline.train_list import (
 from data_pipeline.verification import (
     VerificationError,
     VerificationPairDataset,
+    decode_face,
     load_verification_set,
 )
 from data_pipeline.webface import (
@@ -170,6 +172,23 @@ class RecordIOReaderTest(TempBundleMixin, unittest.TestCase):
         with self.assertRaises(IndexError):
             self.reader.header(999)
         self.assertEqual(self.reader.header(-1).sequence, 12)
+
+    def test_index_entries_preserve_keys_and_restart(self) -> None:
+        entries = read_index_entries(self.root / "train.idx")
+        self.assertEqual([entry.key for entry in entries[:9]], list(range(1, 10)))
+        self.assertEqual([entry.key for entry in entries[9:]], [0, 1, 2])
+        self.assertEqual(
+            [entry.offset for entry in entries],
+            read_index(self.root / "train.idx"),
+        )
+        # key 1 exists in both the image block and the restarted block
+        self.assertEqual([entry.key for entry in entries].count(1), 2)
+
+    def test_reader_accepts_keys_that_restart(self) -> None:
+        self.assertEqual(self.reader.key(9), 0)
+        positions = [i for i, key in enumerate(self.reader.keys) if key == 1]
+        self.assertEqual(positions, [0, 10])
+        self.assertTrue(self.reader.sequence_matches_key(0))
 
     def test_reader_is_picklable_for_dataloader_workers(self) -> None:
         clone = pickle.loads(pickle.dumps(self.reader))
@@ -434,6 +453,13 @@ class VerificationBinTest(TempBundleMixin, unittest.TestCase):
         self.assertEqual(loaded.num_images, 4)
         self.assertEqual(loaded.face(3).mode, "RGB")
 
+    def test_raw_rgb_ndarray_is_rejected(self) -> None:
+        import numpy as np
+
+        raw = np.zeros((112, 112, 3), dtype=np.uint8)
+        with self.assertRaises(VerificationError):
+            decode_face(raw)
+
     def test_pair_dataset_contract(self) -> None:
         path = self.root / "lfw.bin"
         write_verification_bin(path, pairs=(True, False))
@@ -502,6 +528,72 @@ class IntegrityReportTest(TempBundleMixin, unittest.TestCase):
         report = inspect_record_bundle(root, sample=4, scan="boundary")
         self.assertFalse(report.alignment_ok)
         self.assertTrue(report.problems)
+
+    def test_sample_scan_flags_fewer_records_than_listing(self) -> None:
+        holder, root = self.make_bundle(
+            identities=("alice", "bob"), extra_image_rows=4
+        )
+        report = inspect_record_bundle(root, sample=4, scan="sample")
+
+        self.assertFalse(report.alignment_ok)
+        self.assertTrue(
+            any("RecordIO index has" in problem for problem in report.problems),
+            report.problems,
+        )
+
+    def test_sample_scan_is_clean_and_checks_sequences(self) -> None:
+        holder, root = self.make_bundle()
+        report = inspect_record_bundle(root, sample=4, scan="sample")
+
+        self.assertTrue(report.alignment_ok)
+        self.assertEqual(report.sequence_mismatches, 0)
+        self.assertGreater(report.sequence_checked, 0)
+        self.assertEqual(report.problems, ())
+
+    def test_sequence_mismatch_is_reported(self) -> None:
+        holder, root = self.make_bundle()
+        rec = root / "train.rec"
+        blob = bytearray(rec.read_bytes())
+        # sequence lives at offset 16 of the 32-byte header of record 0
+        struct.pack_into("<I", blob, 16, 999)
+        rec.write_bytes(bytes(blob))
+
+        for scan in ("sample", "boundary"):
+            with self.subTest(scan=scan):
+                report = inspect_record_bundle(root, sample=4, scan=scan)
+                self.assertGreaterEqual(report.sequence_mismatches, 1)
+                self.assertTrue(
+                    any("sequence" in problem for problem in report.problems),
+                    report.problems,
+                )
+
+    def test_empty_annotated_listing_is_invalid(self) -> None:
+        holder, root = self.make_bundle(annotated_rows=False)
+
+        for scan in ("sample", "boundary"):
+            with self.subTest(scan=scan):
+                report = inspect_record_bundle(root, sample=4, scan=scan)
+                self.assertFalse(report.alignment_ok)
+                self.assertTrue(
+                    any(
+                        "no annotated image rows" in problem
+                        for problem in report.problems
+                    ),
+                    report.problems,
+                )
+
+    def test_empty_train_lst_is_invalid(self) -> None:
+        holder, root = self.make_bundle()
+        (root / "train.lst").write_text("", encoding="utf-8")
+
+        for scan in ("sample", "boundary"):
+            with self.subTest(scan=scan):
+                report = inspect_record_bundle(root, sample=4, scan=scan)
+                self.assertFalse(report.alignment_ok)
+                self.assertTrue(
+                    any("listing is empty" in problem for problem in report.problems),
+                    report.problems,
+                )
 
     def test_verification_reports(self) -> None:
         holder = tempfile.TemporaryDirectory()

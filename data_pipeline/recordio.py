@@ -42,11 +42,14 @@ __all__ = [
     "JPEG_SOI",
     "PADDING_ALIGNMENT",
     "RECORD_MAGIC",
+    "IndexEntry",
+    "LeadingImageScan",
     "NotAnImageRecord",
     "RecordHeader",
     "RecordIOError",
     "RecordIOReader",
     "read_index",
+    "read_index_entries",
 ]
 
 RECORD_MAGIC = 0xCED7230A
@@ -83,17 +86,39 @@ class RecordHeader:
         return self.offset + HEADER_SIZE
 
 
-def read_index(idx_path: PathLike) -> List[int]:
-    """Return record offsets from ``train.idx`` in file order.
+@dataclass(frozen=True)
+class IndexEntry:
+    """One ``<key>\\t<offset>`` line, kept in file order.
 
-    The shipped index is a plain text file with ``<key>\\t<offset>`` per line.
-    Keys are **not** guaranteed to be sorted (the shipped copy contains a second
-    block that restarts at key 0), so only the offsets themselves are validated
-    and the original file order is preserved.
+    Keys are **not** required to be globally increasing: the shipped index
+    contains a later block whose keys restart at 0.  Duplicate keys are
+    therefore legal and are preserved as-is.
+    """
+
+    key: int
+    offset: int
+    line_no: int
+
+
+@dataclass(frozen=True)
+class LeadingImageScan:
+    """Result of walking the leading image records."""
+
+    count: int
+    #: ``(record index, idx key, header sequence)`` for image records whose
+    #: header sequence does not match the index key.
+    sequence_mismatches: Tuple[Tuple[int, int, int], ...]
+
+
+def read_index_entries(idx_path: PathLike) -> List[IndexEntry]:
+    """Return ``(key, offset, line)`` entries from ``train.idx``.
+
+    Only the *offsets* are constrained (non-negative, strictly increasing and
+    starting at 0).  Keys may repeat or restart; the original order is kept.
     """
 
     path = Path(idx_path)
-    offsets: List[int] = []
+    entries: List[IndexEntry] = []
     with path.open("r", encoding="ascii", errors="strict") as handle:
         for line_no, line in enumerate(handle, start=1):
             line = line.strip()
@@ -105,26 +130,40 @@ def read_index(idx_path: PathLike) -> List[int]:
                     f"{path}:{line_no}: expected '<key>\\t<offset>', got {line!r}"
                 )
             try:
-                int(parts[0])
+                key = int(parts[0])
                 offset = int(parts[1])
             except ValueError as exc:  # pragma: no cover - defensive
                 raise RecordIOError(
                     f"{path}:{line_no}: non-integer index entry {line!r}"
                 ) from exc
+            if key < 0:
+                raise RecordIOError(f"{path}:{line_no}: negative key {key}")
             if offset < 0:
                 raise RecordIOError(f"{path}:{line_no}: negative offset {offset}")
-            if offsets and offset <= offsets[-1]:
+            if entries and offset <= entries[-1].offset:
                 raise RecordIOError(
                     f"{path}:{line_no}: offsets must be strictly increasing "
-                    f"({offset} after {offsets[-1]})"
+                    f"({offset} after {entries[-1].offset})"
                 )
-            offsets.append(offset)
+            entries.append(IndexEntry(key=key, offset=offset, line_no=line_no))
 
-    if not offsets:
+    if not entries:
         raise RecordIOError(f"{path}: index file is empty")
-    if offsets[0] != 0:
-        raise RecordIOError(f"{path}: first offset must be 0, got {offsets[0]}")
-    return offsets
+    if entries[0].offset != 0:
+        raise RecordIOError(
+            f"{path}: first offset must be 0, got {entries[0].offset}"
+        )
+    return entries
+
+
+def read_index(idx_path: PathLike) -> List[int]:
+    """Return record offsets from ``train.idx`` in file order.
+
+    Backwards-compatible view over :func:`read_index_entries`; use that
+    function when the ``<key>`` column is needed.
+    """
+
+    return [entry.offset for entry in read_index_entries(idx_path)]
 
 
 class RecordIOReader:
@@ -140,7 +179,8 @@ class RecordIOReader:
         for path in (self.rec_path, self.idx_path):
             if not path.is_file():
                 raise FileNotFoundError(f"dataset file not found: {path}")
-        self._offsets: List[int] = read_index(self.idx_path)
+        self._entries: List[IndexEntry] = read_index_entries(self.idx_path)
+        self._offsets: List[int] = [entry.offset for entry in self._entries]
         self._file_size = self.rec_path.stat().st_size
         if self._offsets[-1] >= self._file_size:
             raise RecordIOError(
@@ -156,6 +196,22 @@ class RecordIOReader:
     @property
     def offsets(self) -> Sequence[int]:
         return tuple(self._offsets)
+
+    @property
+    def entries(self) -> Sequence[IndexEntry]:
+        return tuple(self._entries)
+
+    @property
+    def keys(self) -> Sequence[int]:
+        return tuple(entry.key for entry in self._entries)
+
+    def entry(self, index: int) -> IndexEntry:
+        """Index metadata (key / offset / line number) for ``index``."""
+        return self._entries[self._check_index(index)]
+
+    def key(self, index: int) -> int:
+        """The ``<key>`` column of ``train.idx`` for ``index``."""
+        return self._entries[self._check_index(index)].key
 
     @property
     def file_size(self) -> int:
@@ -240,12 +296,19 @@ class RecordIOReader:
     def is_image(self, index: int) -> bool:
         """Whether the record starts with a JPEG SOI marker."""
 
-        header = self.header(index)
+        return self._payload_is_jpeg(self.header(index))
+
+    def _payload_is_jpeg(self, header: RecordHeader) -> bool:
         if header.payload_size < len(JPEG_SOI):
             return False
         handle = self._file()
         handle.seek(header.payload_offset)
         return handle.read(len(JPEG_SOI)) == JPEG_SOI
+
+    def sequence_matches_key(self, index: int) -> bool:
+        """Whether the header sequence equals the index key for ``index``."""
+        index = self._check_index(index)
+        return self.header(index).sequence == self._entries[index].key
 
     def read_payload(self, index: int) -> bytes:
         """Return the exact payload of ``index`` with the padding stripped.
@@ -307,6 +370,22 @@ class RecordIOReader:
             except NotAnImageRecord:
                 continue
 
+    def scan_leading_images(self, limit: int | None = None) -> LeadingImageScan:
+        """Walk the leading image records, checking sequence vs index key."""
+
+        stop = len(self) if limit is None else min(limit, len(self))
+        mismatches: List[Tuple[int, int, int]] = []
+        count = 0
+        for index in range(stop):
+            header = self.header(index)
+            if not self._payload_is_jpeg(header):
+                break
+            count += 1
+            key = self._entries[index].key
+            if header.sequence != key:
+                mismatches.append((index, key, header.sequence))
+        return LeadingImageScan(count=count, sequence_mismatches=tuple(mismatches))
+
     def count_leading_images(self, limit: int | None = None) -> int:
         """Number of consecutive image records starting at 0.
 
@@ -314,8 +393,4 @@ class RecordIOReader:
         this is the cheapest full scan of the image count.
         """
 
-        stop = len(self) if limit is None else min(limit, len(self))
-        for index in range(stop):
-            if not self.is_image(index):
-                return index
-        return stop
+        return self.scan_leading_images(limit).count
