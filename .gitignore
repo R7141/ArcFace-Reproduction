@@ -22,6 +22,16 @@ data/**/*.jpeg
 data/**/*.png
 data/**/*.bmp
 
+# InsightFace RecordIO / verification bundles must never be committed
+*.rec
+*.idx
+*.lst
+*.bin
+data/**/*.rec
+data/**/*.idx
+data/**/*.lst
+data/**/*.bin
+
 # Training artifacts
 checkpoints/
 runs/
