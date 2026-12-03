@@ -7,6 +7,10 @@ dataset is downloaded or read.
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,17 +23,45 @@ from data_pipeline import (
     DatasetScanError,
     ImageLoadError,
     ManifestError,
+    MappingConflictError,
     Record,
     build_class_to_idx,
     build_dataloader,
     build_manifest,
+    check_sample_images,
+    file_sha256,
+    format_failures,
+    format_sample_summary,
     load_class_to_idx,
     read_manifest,
+    safe_join,
+    sample_records,
     split_by_image,
+    summarize_records,
     validate_manifest,
     write_class_to_idx,
     write_manifest,
 )
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+INSPECT_SCRIPT = REPO_ROOT / "scripts" / "inspect_casia_manifest.py"
+
+
+def _run_inspect_cli(*args: str) -> subprocess.CompletedProcess:
+    """Run the inspection CLI in a subprocess with UTF-8 pipes."""
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return subprocess.run(
+        [sys.executable, str(INSPECT_SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=str(REPO_ROOT),
+        env=env,
+        timeout=120,
+    )
 
 IDENTITIES = ("alice", "bob", "carol")
 
@@ -42,6 +74,24 @@ def _write_image(
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.new(mode, size, color).save(path)
+
+
+def _make_dir_link(link: Path, target: Path) -> bool:
+    """Create a directory symlink, falling back to a Windows junction."""
+    try:
+        os.symlink(target, link, target_is_directory=True)
+        return True
+    except (OSError, NotImplementedError):
+        pass
+    if os.name == "nt":
+        import subprocess
+
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+            capture_output=True,
+        )
+        return result.returncode == 0
+    return False
 
 
 class DataPipelineTest(unittest.TestCase):
@@ -157,7 +207,7 @@ class DataPipelineTest(unittest.TestCase):
         manifest.write_text(
             "path,identity,label\nC:/data/alice.png,alice,0\n", encoding="utf-8"
         )
-        with self.assertRaisesRegex(ManifestError, "absolute path"):
+        with self.assertRaisesRegex(ManifestError, "absolute path|drive|UNC"):
             read_manifest(manifest)
 
     def test_class_to_idx_rejects_non_contiguous_labels(self) -> None:
@@ -244,6 +294,270 @@ class DataPipelineTest(unittest.TestCase):
             build_dataloader(dataset, batch_size=0)
         with self.assertRaisesRegex(ValueError, "num_workers"):
             build_dataloader(dataset, num_workers=-1)
+
+    # --- path security ----------------------------------------------------
+    def test_manifest_path_security(self) -> None:
+        cases = [
+            "../outside.jpg",
+            "..\\outside.jpg",
+            "C:/outside.jpg",
+            "C:\\outside.jpg",
+            "C:foo.jpg",
+            "/outside.jpg",
+            "//server/share/x.jpg",
+            "\\\\server\\share\\x.jpg",
+        ]
+        for index, value in enumerate(cases):
+            with self.subTest(value=value):
+                manifest = self.out / f"security_{index}.csv"
+                manifest.parent.mkdir(parents=True, exist_ok=True)
+                manifest.write_text(
+                    f"path,identity,label\n{value},alice,0\n", encoding="utf-8"
+                )
+                with self.assertRaisesRegex(
+                    ManifestError,
+                    "not allowed|backslashes|traversal|absolute",
+                ):
+                    read_manifest(manifest)
+
+    def test_manifest_accepts_normal_relative_path(self) -> None:
+        manifest = self.out / "normal.csv"
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text(
+            "path,identity,label\nalice/001.jpg,alice,0\n", encoding="utf-8"
+        )
+        records = read_manifest(manifest)
+        self.assertEqual(records[0].relative_path, "alice/001.jpg")
+
+    def test_safe_join_rejects_symlink_escape(self) -> None:
+        outside = Path(self._tmp.name) / "outside"
+        outside.mkdir()
+        _write_image(outside / "x.png")
+
+        link = self.root / "alice" / "linkdir"
+        if not _make_dir_link(link, outside):
+            self.skipTest("symlink/junction not supported here")
+
+        with self.assertRaisesRegex(ManifestError, "escapes dataset root"):
+            safe_join(self.root, "alice/linkdir/x.png")
+
+    def test_safe_join_rejects_nul_byte(self) -> None:
+        with self.assertRaisesRegex(ManifestError, "NUL"):
+            safe_join(self.root, "alice/\x00.png")
+
+    # --- class mapping freeze --------------------------------------------
+    def test_class_mapping_is_frozen_after_creation(self) -> None:
+        result = build_manifest(self.root, self.out)
+        original = result.class_to_idx_path.read_bytes()
+        original_sha = file_sha256(result.class_to_idx_path)
+
+        # 1) identical rebuild is allowed and does not rewrite the file
+        build_manifest(self.root, self.out)
+        self.assertEqual(result.class_to_idx_path.read_bytes(), original)
+        self.assertEqual(file_sha256(result.class_to_idx_path), original_sha)
+
+        # 2) adding an identity must be refused
+        _write_image(self.root / "dave" / "000.png")
+        with self.assertRaisesRegex(MappingConflictError, "Refusing to overwrite"):
+            build_manifest(self.root, self.out)
+        self.assertEqual(result.class_to_idx_path.read_bytes(), original)
+        self.assertEqual(file_sha256(result.class_to_idx_path), original_sha)
+
+        # 3) removing identities must be refused too
+        shutil.rmtree(self.root / "dave")
+        shutil.rmtree(self.root / "carol")
+        with self.assertRaisesRegex(MappingConflictError, "Refusing to overwrite"):
+            build_manifest(self.root, self.out)
+        self.assertEqual(result.class_to_idx_path.read_bytes(), original)
+        self.assertEqual(file_sha256(result.class_to_idx_path), original_sha)
+
+    def test_invalid_val_image_ratio_leaves_no_artifacts(self) -> None:
+        invalid = [
+            (-0.1, ValueError),
+            (1.0, ValueError),
+            (1.5, ValueError),
+            (float("nan"), ValueError),
+            (float("inf"), ValueError),
+            ("0.5", TypeError),
+            (None, TypeError),
+            (True, TypeError),
+        ]
+        for value, expected in invalid:
+            with self.subTest(value=value):
+                with self.assertRaises(expected):
+                    build_manifest(self.root, self.out, val_image_ratio=value)
+                self.assertFalse(
+                    self.out.exists(),
+                    "invalid val_image_ratio must not create any output",
+                )
+
+    # --- identity directory statistics -----------------------------------
+    def test_identity_dir_statistics_are_disjoint(self) -> None:
+        root = Path(self._tmp.name) / "stats"
+        _write_image(root / "alice" / "a.png")
+        (root / "alice" / "readme.txt").write_text("mixed", encoding="utf-8")
+        (root / "empty").mkdir(parents=True)
+        (root / "corrupt_only").mkdir(parents=True)
+        (root / "corrupt_only" / "bad.jpg").write_bytes(b"not an image")
+        (root / "non_image").mkdir(parents=True)
+        (root / "non_image" / "notes.txt").write_text("hello", encoding="utf-8")
+        (root / "nested" / "sub").mkdir(parents=True)
+
+        result = build_manifest(root, Path(self._tmp.name) / "stats_manifests")
+        inventory = json.loads(result.inventory_path.read_text(encoding="utf-8"))
+        dirs = inventory["identity_dirs"]
+
+        self.assertEqual(dirs["total"], 5)
+        self.assertEqual(dirs["normal"], 1)
+        self.assertEqual(dirs["empty"], 1)
+        self.assertEqual(dirs["corrupt_only"], 1)
+        self.assertEqual(dirs["non_image_only"], 2)
+        self.assertEqual(inventory["ignored_files"], 2)
+
+        mapping = load_class_to_idx(result.class_to_idx_path)
+        self.assertEqual(list(mapping), ["alice"])
+
+    # --- stale outputs ----------------------------------------------------
+    def test_stale_val_and_corrupt_files_are_removed(self) -> None:
+        bad = self.root / "alice" / "bad.jpg"
+        bad.write_bytes(b"not an image")
+
+        first = build_manifest(self.root, self.out, val_image_ratio=0.5)
+        self.assertIsNotNone(first.val_manifest_path)
+        self.assertIsNotNone(first.corrupt_path)
+        self.assertTrue((self.out / "casia_val.csv").is_file())
+        self.assertTrue((self.out / "corrupt_files.csv").is_file())
+
+        bad.unlink()
+        second = build_manifest(self.root, self.out, val_image_ratio=0.0)
+        self.assertIsNone(second.val_manifest_path)
+        self.assertIsNone(second.corrupt_path)
+        self.assertFalse((self.out / "casia_val.csv").exists())
+        self.assertFalse((self.out / "corrupt_files.csv").exists())
+
+    # --- inspection -------------------------------------------------------
+    def test_sample_records_is_reproducible(self) -> None:
+        result = build_manifest(self.root, self.out)
+        records = read_manifest(result.train_manifest_path)
+
+        first = sample_records(records, limit=3, seed=42)
+        second = sample_records(records, limit=3, seed=42)
+        self.assertEqual(
+            [r.relative_path for r in first], [r.relative_path for r in second]
+        )
+        self.assertEqual(len(first), 3)
+        self.assertEqual([r.relative_path for r in first], sorted(
+            r.relative_path for r in first
+        ))
+        self.assertEqual(sample_records(records, limit=0), ())
+
+    def test_check_sample_images_passes_and_reports_failures(self) -> None:
+        result = build_manifest(self.root, self.out)
+        records = read_manifest(result.train_manifest_path)
+
+        check = check_sample_images(self.root, records[:3])
+        self.assertEqual(check.failures, ())
+        self.assertEqual(check.checked, 3)
+        self.assertGreaterEqual(check.min_value, -1.0 - 1e-5)
+        self.assertLessEqual(check.max_value, 1.0 + 1e-5)
+
+        broken = check_sample_images(
+            self.root, [Record("alice/missing.png", "alice", 0)]
+        )
+        self.assertEqual(len(broken.failures), 1)
+        self.assertIn("alice/missing.png", broken.failures[0][0])
+
+    def test_all_sample_failures_are_reported_without_crash(self) -> None:
+        root = Path(self._tmp.name) / "missing_root"
+        root.mkdir()
+        records = [
+            Record("alice/missing1.png", "alice", 0),
+            Record("alice/missing2.png", "alice", 0),
+        ]
+        check = check_sample_images(root, records)
+
+        self.assertEqual(len(check.failures), 2)
+        self.assertIsNone(check.min_value)
+        self.assertIsNone(check.max_value)
+
+        summary = format_sample_summary(check)
+        self.assertIn("0/2 ok", summary)
+        self.assertIn("N/A", summary)
+
+        lines = format_failures(check)
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(all("missing" in line for line in lines))
+
+    def test_inspect_cli_reports_all_failures_without_traceback(self) -> None:
+        root = Path(self._tmp.name) / "cli_root"
+        root.mkdir()
+        manifest = Path(self._tmp.name) / "cli_missing.csv"
+        manifest.write_text(
+            "path,identity,label\nalice/missing.png,alice,0\n", encoding="utf-8"
+        )
+
+        proc = _run_inspect_cli(
+            "--root",
+            str(root),
+            "--manifest",
+            str(manifest),
+            "--no-check-files",
+            "--limit",
+            "1",
+        )
+
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertIn("failed images", proc.stderr)
+        self.assertIn("alice/missing.png", proc.stderr)
+        self.assertIn("N/A", proc.stdout)
+
+    def test_inspect_cli_limit_zero_is_allowed(self) -> None:
+        result = build_manifest(self.root, self.out)
+        proc = _run_inspect_cli(
+            "--root",
+            str(self.root),
+            "--manifest",
+            str(result.train_manifest_path),
+            "--limit",
+            "0",
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("sample   :", proc.stdout)
+
+    def test_inspect_cli_rejects_negative_limit(self) -> None:
+        proc = _run_inspect_cli(
+            "--root", ".", "--manifest", "missing.csv", "--limit", "-1"
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertIn(">= 0", proc.stderr)
+
+    def test_summary_median_uses_statistics(self) -> None:
+        records = []
+        for identity, count in zip(("a", "b", "c", "d"), (1, 2, 3, 100)):
+            for index in range(count):
+                records.append(Record(f"{identity}/{index}.png", identity, 0))
+        summary = summarize_records(records)
+        self.assertEqual(summary["per_class"]["median"], 2.5)
+
+    # --- dataloader drop_last --------------------------------------------
+    def test_dataloader_drop_last_is_explicit(self) -> None:
+        result = build_manifest(self.root, self.out)
+        dataset = CasiaWebFaceDataset(self.root, result.train_manifest_path)
+        self.assertEqual(len(dataset), 6)
+
+        keep_all = build_dataloader(dataset, batch_size=4, shuffle=False)
+        drop_tail = build_dataloader(
+            dataset, batch_size=4, shuffle=False, drop_last=True
+        )
+        self.assertFalse(keep_all.drop_last)
+        self.assertTrue(drop_tail.drop_last)
+        self.assertEqual(len(keep_all), 2)
+        self.assertEqual(len(drop_tail), 1)
+
+        with self.assertRaisesRegex(TypeError, "drop_last"):
+            build_dataloader(dataset, drop_last=1)
 
 
 if __name__ == "__main__":

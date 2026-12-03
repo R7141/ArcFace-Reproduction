@@ -20,7 +20,9 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import math
 import random
+import re
 import statistics
 from collections import Counter
 from dataclasses import dataclass
@@ -39,6 +41,7 @@ __all__ = [
     "DataPipelineError",
     "DatasetScanError",
     "ManifestError",
+    "MappingConflictError",
     "scan_dataset",
     "build_class_to_idx",
     "write_class_to_idx",
@@ -46,6 +49,7 @@ __all__ = [
     "write_manifest",
     "read_manifest",
     "validate_manifest",
+    "safe_join",
     "split_by_image",
     "build_manifest",
     "file_sha256",
@@ -53,6 +57,7 @@ __all__ = [
 
 IMAGE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".bmp", ".webp"})
 MANIFEST_COLUMNS = ("path", "identity", "label")
+_DRIVE_PREFIX = re.compile(r"^[A-Za-z]:")
 
 
 class DataPipelineError(Exception):
@@ -65,6 +70,10 @@ class DatasetScanError(DataPipelineError):
 
 class ManifestError(DataPipelineError):
     """A manifest or class mapping is invalid."""
+
+
+class MappingConflictError(DataPipelineError):
+    """An existing class mapping differs from the current dataset."""
 
 
 @dataclass(frozen=True)
@@ -85,6 +94,19 @@ class ScanResult:
     images: tuple[ScannedImage, ...]
     corrupt: tuple[tuple[str, str], ...]  # (relative path, error message)
     ignored_files: int
+    normal_identity_dirs: int = 0
+    empty_identity_dirs: int = 0
+    corrupt_only_identity_dirs: int = 0
+    non_image_only_identity_dirs: int = 0
+
+    @property
+    def identity_dir_count(self) -> int:
+        return (
+            self.normal_identity_dirs
+            + self.empty_identity_dirs
+            + self.corrupt_only_identity_dirs
+            + self.non_image_only_identity_dirs
+        )
 
 
 @dataclass(frozen=True)
@@ -107,6 +129,13 @@ def _relative_posix(path: Path, root: Path) -> str:
 def scan_dataset(root: str | Path) -> ScanResult:
     """Walk ``root/<identity>/<image>`` and return valid images + audits.
 
+    Identity directories are classified exactly once, into four disjoint buckets:
+
+    * ``normal``          -- at least one decodable image;
+    * ``empty``           -- no entries at all;
+    * ``corrupt_only``    -- has image files, none decodable;
+    * ``non_image_only``  -- has files, but no image-extension files.
+
     Corrupt files are verified with PIL and excluded; they are returned in
     ``ScanResult.corrupt`` so the caller can write an auditable list.
     """
@@ -117,6 +146,7 @@ def scan_dataset(root: str | Path) -> ScanResult:
     images: list[ScannedImage] = []
     corrupt: list[tuple[str, str]] = []
     ignored = 0
+    normal = empty = corrupt_only = non_image_only = 0
 
     identity_dirs = sorted(
         (p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")),
@@ -130,12 +160,21 @@ def scan_dataset(root: str | Path) -> ScanResult:
 
     for identity_dir in identity_dirs:
         identity = identity_dir.name
-        for file in sorted(identity_dir.iterdir(), key=lambda p: p.name):
-            if not file.is_file() or file.name.startswith("."):
-                continue
-            if file.suffix.lower() not in IMAGE_SUFFIXES:
-                ignored += 1
-                continue
+        entries = [p for p in identity_dir.iterdir() if not p.name.startswith(".")]
+        if not entries:
+            empty += 1
+            continue
+
+        files = [p for p in entries if p.is_file()]
+        image_files = [p for p in files if p.suffix.lower() in IMAGE_SUFFIXES]
+        ignored += len(files) - len(image_files)
+        if not image_files:
+            non_image_only += 1
+            continue
+
+        valid_in_dir = 0
+        corrupt_in_dir = 0
+        for file in sorted(image_files, key=lambda p: p.name):
             try:
                 with Image.open(file) as image:
                     image.verify()
@@ -143,10 +182,25 @@ def scan_dataset(root: str | Path) -> ScanResult:
                 corrupt.append(
                     (_relative_posix(file, root), f"{type(exc).__name__}: {exc}")
                 )
+                corrupt_in_dir += 1
                 continue
             images.append(ScannedImage(_relative_posix(file, root), identity))
+            valid_in_dir += 1
 
-    return ScanResult(tuple(images), tuple(corrupt), ignored)
+        if valid_in_dir == 0:
+            corrupt_only += 1
+        else:
+            normal += 1
+
+    return ScanResult(
+        images=tuple(images),
+        corrupt=tuple(corrupt),
+        ignored_files=ignored,
+        normal_identity_dirs=normal,
+        empty_identity_dirs=empty,
+        corrupt_only_identity_dirs=corrupt_only,
+        non_image_only_identity_dirs=non_image_only,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -208,13 +262,56 @@ def file_sha256(path: str | Path) -> str:
 # manifest I/O
 # ---------------------------------------------------------------------------
 def _validate_relative_path(value: str, source: str) -> None:
+    """Reject anything that is not a plain relative POSIX path.
+
+    The checks are purely lexical and OS-independent, so the same manifest is
+    accepted/rejected identically on Windows and Linux.
+    """
+    if not isinstance(value, str):
+        raise ManifestError(f"{source}: 'path' must be a string, got {type(value).__name__}")
     if not value:
         raise ManifestError(f"{source}: empty 'path' value")
+    if "\x00" in value:
+        raise ManifestError(f"{source}: NUL byte in path: {value!r}")
+    if "\\" in value:
+        raise ManifestError(
+            f"{source}: backslashes are not allowed in manifest paths; "
+            f"use POSIX '/' separators: {value!r}"
+        )
+    if value.startswith("/"):
+        raise ManifestError(f"{source}: absolute path is not allowed: {value!r}")
+    if _DRIVE_PREFIX.match(value):
+        raise ManifestError(
+            f"{source}: Windows drive / UNC path is not allowed: {value!r}"
+        )
+
     pure = PurePosixPath(value)
-    if pure.is_absolute() or Path(value).is_absolute():
+    if pure.is_absolute():
         raise ManifestError(f"{source}: absolute path is not allowed: {value!r}")
     if ".." in pure.parts:
-        raise ManifestError(f"{source}: parent traversal is not allowed: {value!r}")
+        raise ManifestError(
+            f"{source}: parent traversal is not allowed: {value!r}"
+        )
+    if not pure.parts or pure.parts == (".",):
+        raise ManifestError(f"{source}: path must point to a file: {value!r}")
+
+
+def safe_join(root: str | Path, relative: str) -> Path:
+    """Join ``relative`` to ``root`` and prove the result stays inside ``root``.
+
+    Resolution follows symlinks, so a link pointing outside the dataset root is
+    rejected instead of being opened.
+    """
+    _validate_relative_path(relative, "path")
+    root_resolved = Path(root).resolve()
+    target = (root_resolved / PurePosixPath(relative)).resolve()
+    try:
+        target.relative_to(root_resolved)
+    except ValueError as exc:
+        raise ManifestError(
+            f"path escapes dataset root (possible symlink): {relative!r} -> {target}"
+        ) from exc
+    return target
 
 
 def write_manifest(path: str | Path, records: Sequence[Record]) -> None:
@@ -301,7 +398,7 @@ def validate_manifest(
                     f"{record.label}, expected {expected} for {record.identity!r}"
                 )
         if check_files:
-            full_path = root / record.relative_path
+            full_path = safe_join(root, record.relative_path)
             if not full_path.is_file():
                 missing.append(record.relative_path)
 
@@ -357,6 +454,20 @@ def split_by_image(
 # ---------------------------------------------------------------------------
 # build
 # ---------------------------------------------------------------------------
+def _check_val_image_ratio(value: object) -> float:
+    """Validate ``val_image_ratio`` before any output is created."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(
+            f"val_image_ratio must be a number in [0, 1), got {value!r}."
+        )
+    ratio = float(value)
+    if not math.isfinite(ratio) or not 0.0 <= ratio < 1.0:
+        raise ValueError(
+            f"val_image_ratio must satisfy 0 <= ratio < 1, got {value!r}."
+        )
+    return ratio
+
+
 def build_manifest(
     root: str | Path,
     out_dir: str | Path,
@@ -365,6 +476,9 @@ def build_manifest(
     seed: int = 42,
 ) -> BuildResult:
     """Scan ``root`` and write mapping, manifests, audits and inventory."""
+    # Validate parameters *before* creating any output, so an invalid ratio
+    # cannot leave a half-built manifest directory behind.
+    val_image_ratio = _check_val_image_ratio(val_image_ratio)
     root = Path(root)
     out_dir = Path(out_dir)
     scan = scan_dataset(root)
@@ -382,25 +496,46 @@ def build_manifest(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     class_to_idx_path = out_dir / "class_to_idx.json"
-    write_class_to_idx(class_to_idx_path, mapping)
+
+    # Freeze the mapping: never silently overwrite an existing, different one.
+    if class_to_idx_path.exists():
+        existing = load_class_to_idx(class_to_idx_path)
+        if existing != mapping:
+            added = sorted(set(mapping) - set(existing))
+            removed = sorted(set(existing) - set(mapping))
+            raise MappingConflictError(
+                f"class mapping already exists at {class_to_idx_path} and differs "
+                f"from the current dataset (added={added[:5]}, removed={removed[:5]}). "
+                "Refusing to overwrite. Use a new data output directory or a new "
+                "experiment directory, or remove the old mapping deliberately."
+            )
+    else:
+        write_class_to_idx(class_to_idx_path, mapping)
 
     train, val = split_by_image(records, val_image_ratio, seed)
     train_manifest_path = out_dir / "casia_train.csv"
     write_manifest(train_manifest_path, train)
 
-    val_manifest_path: Path | None = None
+    # Remove stale outputs from a previous build: only files generated in this
+    # run may exist afterwards.
+    val_path = out_dir / "casia_val.csv"
     if val:
-        val_manifest_path = out_dir / "casia_val.csv"
-        write_manifest(val_manifest_path, val)
+        write_manifest(val_path, val)
+        val_manifest_path: Path | None = val_path
+    else:
+        val_path.unlink(missing_ok=True)
+        val_manifest_path = None
 
-    corrupt_path: Path | None = None
+    corrupt_path = out_dir / "corrupt_files.csv"
     if scan.corrupt:
-        corrupt_path = out_dir / "corrupt_files.csv"
         with corrupt_path.open("w", encoding="utf-8", newline="") as handle:
             writer = csv.writer(handle, lineterminator="\n")
             writer.writerow(("path", "error"))
             for relative_path, error in scan.corrupt:
                 writer.writerow((relative_path, error))
+    else:
+        corrupt_path.unlink(missing_ok=True)
+        corrupt_path = None
 
     counts = Counter(record.identity for record in records)
     sizes = sorted(counts.values())
@@ -408,6 +543,13 @@ def build_manifest(
         "root": str(root),
         "identities": len(mapping),
         "images": len(records),
+        "identity_dirs": {
+            "total": scan.identity_dir_count,
+            "normal": scan.normal_identity_dirs,
+            "empty": scan.empty_identity_dirs,
+            "corrupt_only": scan.corrupt_only_identity_dirs,
+            "non_image_only": scan.non_image_only_identity_dirs,
+        },
         "train_images": len(train),
         "val_images": len(val),
         "corrupt_images": len(scan.corrupt),

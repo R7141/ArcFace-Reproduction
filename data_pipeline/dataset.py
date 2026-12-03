@@ -20,7 +20,7 @@ from PIL import Image
 from torch import Tensor
 from torch.utils.data import DataLoader, Dataset
 
-from .manifest import DataPipelineError, Record, read_manifest
+from .manifest import DataPipelineError, Record, read_manifest, safe_join
 from .preprocessing import build_transform
 
 __all__ = ["CasiaWebFaceDataset", "ImageLoadError", "build_dataloader"]
@@ -54,7 +54,9 @@ class CasiaWebFaceDataset(Dataset):
 
     def __getitem__(self, index: int):
         record = self.records[index]
-        path = self.root / record.relative_path
+        # safe_join rejects absolute/backslash/traversal paths and symlinks that
+        # escape the dataset root.
+        path = safe_join(self.root, record.relative_path)
         try:
             with Image.open(path) as image:
                 rgb = image.convert("RGB")
@@ -79,18 +81,28 @@ def build_dataloader(
     shuffle: bool = True,
     num_workers: int = 0,
     pin_memory: bool = False,
+    drop_last: bool = False,
     **kwargs,
 ) -> DataLoader:
-    """Create a DataLoader with validated, explicit defaults."""
+    """Create a DataLoader with validated, explicit defaults.
+
+    ``drop_last`` is explicit on purpose: the training loader (stage 3.2) should
+    set it to ``True`` so the final batch is never a single sample (BatchNorm1d
+    rejects batch size 1 in train mode). Validation loaders should keep the
+    default ``False`` so no evaluation sample is discarded.
+    """
     if batch_size < 1:
         raise ValueError(f"batch_size must be >= 1, got {batch_size}")
     if num_workers < 0:
         raise ValueError(f"num_workers must be >= 0, got {num_workers}")
+    if not isinstance(drop_last, bool):
+        raise TypeError(f"drop_last must be a bool, got {type(drop_last).__name__}")
     return DataLoader(
         dataset,
         batch_size=batch_size,
         shuffle=shuffle,
         num_workers=num_workers,
         pin_memory=pin_memory,
+        drop_last=drop_last,
         **kwargs,
     )
