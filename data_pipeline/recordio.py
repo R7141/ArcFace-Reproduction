@@ -32,6 +32,7 @@ on the CPU-only member machine without CUDA, conda or a pinned PyTorch build.
 from __future__ import annotations
 
 import struct
+from array import array
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO, Iterator, List, Sequence, Tuple, Union
@@ -179,8 +180,14 @@ class RecordIOReader:
         for path in (self.rec_path, self.idx_path):
             if not path.is_file():
                 raise FileNotFoundError(f"dataset file not found: {path}")
-        self._entries: List[IndexEntry] = read_index_entries(self.idx_path)
-        self._offsets: List[int] = [entry.offset for entry in self._entries]
+        entries = read_index_entries(self.idx_path)
+        # Compact columns instead of 501k ``IndexEntry`` objects.  ``entry()``
+        # and ``entries`` rebuild the dataclass view on demand; ``__getitem__``
+        # paths only need the columns below, so pickling stays small.
+        self._keys = array("i", (entry.key for entry in entries))
+        self._offsets = array("q", (entry.offset for entry in entries))
+        self._line_nos = array("i", (entry.line_no for entry in entries))
+        self._entries: List[IndexEntry] | None = None
         self._file_size = self.rec_path.stat().st_size
         if self._offsets[-1] >= self._file_size:
             raise RecordIOError(
@@ -197,21 +204,35 @@ class RecordIOReader:
     def offsets(self) -> Sequence[int]:
         return tuple(self._offsets)
 
+    def _entry_list(self) -> List[IndexEntry]:
+        """Rebuild the dataclass view lazily (debug / metadata API only)."""
+
+        if self._entries is None:
+            self._entries = [
+                IndexEntry(
+                    key=int(self._keys[index]),
+                    offset=int(self._offsets[index]),
+                    line_no=int(self._line_nos[index]),
+                )
+                for index in range(len(self._offsets))
+            ]
+        return self._entries
+
     @property
     def entries(self) -> Sequence[IndexEntry]:
-        return tuple(self._entries)
+        return tuple(self._entry_list())
 
     @property
     def keys(self) -> Sequence[int]:
-        return tuple(entry.key for entry in self._entries)
+        return tuple(self._keys)
 
     def entry(self, index: int) -> IndexEntry:
         """Index metadata (key / offset / line number) for ``index``."""
-        return self._entries[self._check_index(index)]
+        return self._entry_list()[self._check_index(index)]
 
     def key(self, index: int) -> int:
         """The ``<key>`` column of ``train.idx`` for ``index``."""
-        return self._entries[self._check_index(index)].key
+        return int(self._keys[self._check_index(index)])
 
     @property
     def file_size(self) -> int:
@@ -237,6 +258,8 @@ class RecordIOReader:
     def __getstate__(self) -> dict:
         state = self.__dict__.copy()
         state["_handle"] = None
+        # The dataclass view is rebuilt from the compact arrays on demand.
+        state["_entries"] = None
         return state
 
     def __setstate__(self, state: dict) -> None:
@@ -308,7 +331,7 @@ class RecordIOReader:
     def sequence_matches_key(self, index: int) -> bool:
         """Whether the header sequence equals the index key for ``index``."""
         index = self._check_index(index)
-        return self.header(index).sequence == self._entries[index].key
+        return self.header(index).sequence == self._keys[index]
 
     def read_payload(self, index: int) -> bytes:
         """Return the exact payload of ``index`` with the padding stripped.
@@ -381,7 +404,7 @@ class RecordIOReader:
             if not self._payload_is_jpeg(header):
                 break
             count += 1
-            key = self._entries[index].key
+            key = self._keys[index]
             if header.sequence != key:
                 mismatches.append((index, key, header.sequence))
         return LeadingImageScan(count=count, sequence_mismatches=tuple(mismatches))

@@ -74,6 +74,12 @@ from .verification import (
     load_verification_set,
 )
 from .webface import ImageShapeError, WebFaceAlignmentError, WebFaceRecordDataset
+from .factory import (
+    DatasetInfo,
+    build_training_dataloader,
+    build_training_dataset,
+    build_training_loader,
+)
 
 __all__ = [
     "CasiaWebFaceDataset",
@@ -126,6 +132,11 @@ __all__ = [
     "VerificationReport",
     "inspect_record_bundle",
     "inspect_verification_bins",
+    # Unified training dataset / DataLoader factory (stage 3.2.1)
+    "DatasetInfo",
+    "build_training_dataset",
+    "build_training_dataloader",
+    "build_training_loader",
     # Directory-pipeline inspection (stage 3.1 G2)
     "InspectionReport",
     "SampleCheck",

@@ -224,3 +224,27 @@ RGB 通道顺序、`112×112`、`/255`、`mean=std=0.5` 与归一化公式保持
 - 身份数、图片数、每类分布以 B 生成的 `inventory.json` 为准；
 - **五点对齐未实现、数据是否已对齐未核实**（见 §8），在确认前不得声称满足完整契约；
 - 空身份目录等统计只描述本次样本，不能替代真实数据扫描结论。
+
+## 10. 训练数据工厂（阶段 3.2.1）
+
+训练入口不再直接拼装 Dataset，而是通过 YAML 配置 + 统一工厂：
+
+```python
+from data_pipeline import build_training_loader
+from training import load_train_config
+
+loader, info = build_training_loader(load_train_config("configs/train.yaml"))
+```
+
+- 目录版与 RecordIO 版都走同一接口，返回契约均为 `(tensor[3,112,112], label)`；
+- 目录版类别映射来自 manifest 同目录的 `class_to_idx.json`，RecordIO 版直接使用
+  现有 `class_to_idx`，不重排标签；
+- 配置路径以 YAML 文件所在目录为基准；字段校验与 Windows 多进程说明见
+  [`training-data-integration.md`](./training-data-integration.md)。
+
+旧接口 `CasiaWebFaceDataset`、`WebFaceRecordDataset` 与 `build_dataloader`
+保持不变；`build_dataloader` 的 `drop_last` 默认值仍为 `False`。
+
+目录模式的工厂只校验 manifest 与映射，不逐张检查 manifest 引用图片；缺失图片在
+`CasiaWebFaceDataset.__getitem__` 抛出包含路径的 `ImageLoadError`。需要构建期
+逐图检查时使用 `scripts/inspect_casia_manifest.py`。

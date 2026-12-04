@@ -195,3 +195,4 @@ python scripts/check_insightface_dataset.py --root <...>/faces_webface_112x112 \
 | `.bin` 为 pickle | 仅可读取可信来源；不支持原始 RGB 像素数组 |
 | LFW 10-fold 评估 | 本分支只提供数据读取，未实现或声称已完成十折评估 |
 | GPU 吞吐 | 未做基准测试，报告中不提供吞吐结论 |
+| Dataset 序列化 | Windows spawn 下每 worker 传输紧凑状态（实测 9.70 MiB，原 123.0 MiB）；`entries` / `sample_record` 首次访问会校验 `train.lst` 指纹并重新解析，详见 `docs/training-data-integration.md` §6 |

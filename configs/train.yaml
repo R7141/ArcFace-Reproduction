@@ -1,0 +1,84 @@
+# Stage 3.2.2 training core config.
+#
+# Relative paths are resolved against THIS FILE's directory (configs/), never
+# the process working directory.  Loading the YAML does not require the paths
+# to exist; the dataset factory checks them when it builds the dataset.
+#
+# Stage 3.2.1 data settings are kept below; the `training:` section configures
+# the Stage 3.2.2 optimizer, scheduler, checkpoint and logging loop.
+#
+# Windows multi-worker note: the entry script must use
+#     if __name__ == "__main__":
+#         main()
+# because DataLoader workers use the spawn start method.
+
+data:
+  # "directory" -> CasiaWebFaceDataset + CSV manifest + class_to_idx.json
+  # "recordio"  -> WebFaceRecordDataset over train.rec / train.idx / train.lst
+  dataset_type: recordio
+
+  # Example relative to configs/.  On member A the real bundle lives elsewhere;
+  # replace with the absolute path (e.g. A:/桌面/机器学习/faces_webface_112x112).
+  dataset_root: "../data/raw/faces_webface_112x112"
+
+  # directory mode: required. class_to_idx.json must sit next to the manifest.
+  manifest_path: null
+
+  # recordio mode: null -> <dataset_root>/train.lst, train.rec, train.idx
+  train_list_path: null
+  rec_path: null
+  idx_path: null
+
+  batch_size: 32
+  # Member A (CPU): 0.  Member B (RTX 5070): 4 or 8.
+  num_workers: 0
+  # null -> resolved when the DataLoader is built: true iff CUDA is available.
+  pin_memory: null
+  # Only meaningful (and only allowed) when num_workers > 0.
+  persistent_workers: false
+  # Training default True; the legacy build_dataloader default stays False.
+  drop_last: true
+
+# Frozen preprocessing contract (docs/model-interface-contract.md §2.2).
+image:
+  image_size: 112
+  mean: [0.5, 0.5, 0.5]
+  std: [0.5, 0.5, 0.5]
+
+# Model construction settings (stage 3.2.2).
+model:
+  # null -> take DatasetInfo.num_classes; a non-null value must match it.
+  num_classes: null
+  head_type: arcface          # softmax | norm_softmax | arcface
+  embedding_dim: 512
+  # null -> head defaults (ArcFace/Norm-Softmax scale=64, margin=0.5)
+  scale: null
+  margin: null
+
+runtime:
+  # Seeds model init, DataLoader generator and each worker's RNG.
+  seed: 42
+
+# Stage 3.2.2 training core.  Relative paths are resolved against configs/.
+training:
+  epochs: 10
+  optimizer: sgd              # sgd | adamw
+  learning_rate: 0.1
+  momentum: 0.9
+  weight_decay: 0.0005
+  scheduler: step             # step | multistep | cosine
+  # StepLR
+  step_size: 5
+  # Shared by StepLR / MultiStepLR
+  gamma: 0.1
+  # MultiStepLR; must be strictly increasing positive integers
+  milestones: [5, 10]
+  # CosineAnnealingLR: null -> epochs
+  t_max: null
+  eta_min: 0.0
+  log_interval: 10
+  checkpoint_interval: 1
+  output_dir: "../runs/train"
+  device: auto                # auto | cpu | cuda | cuda:<index>
+  use_amp: false              # only allowed on CUDA
+  gradient_clip_norm: null    # null or a positive float

@@ -20,6 +20,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Callable, List
+from unittest import mock
 
 import torch
 from PIL import Image
@@ -387,6 +388,147 @@ class WebFaceDatasetTest(TempBundleMixin, unittest.TestCase):
         (root / "train.idx").unlink()
         with self.assertRaises(FileNotFoundError):
             self.open_dataset(root)
+
+
+# ---------------------------------------------------------------------------
+# Serialization (Windows spawn: one pickle per worker)
+# ---------------------------------------------------------------------------
+class WebFaceSerializationTest(TempBundleMixin, unittest.TestCase):
+    def setUp(self) -> None:
+        self._holder, self.root = self.make_bundle()
+
+    def test_dataset_pickle_drops_listing_objects(self) -> None:
+        dataset = self.open_dataset(self.root)
+        state = dataset.__getstate__()
+        self.assertIsNone(state["_entries"])
+        self.assertIsNone(state["_image_entries"])
+
+        blob = pickle.dumps(dataset, protocol=pickle.HIGHEST_PROTOCOL)
+        # The synthetic bundle is tiny; the point is that no LstEntry objects
+        # are serialized (the same code path shrinks the real 123 MiB pickle).
+        self.assertLess(len(blob), 512 * 1024)
+
+        clone = pickle.loads(blob)
+        self.addCleanup(clone.close)
+        self.assertIsNone(clone._entries)
+        self.assertIsNone(clone._image_entries)
+        self.assertEqual(len(clone), len(dataset))
+        self.assertEqual(clone.num_classes, dataset.num_classes)
+        self.assertEqual(clone.labels, dataset.labels)
+        for index in (0, 4, len(dataset) - 1):
+            expected_tensor, expected_label = dataset[index]
+            actual_tensor, actual_label = clone[index]
+            self.assertEqual(actual_label, expected_label)
+            self.assertTrue(torch.equal(actual_tensor, expected_tensor))
+
+        # Metadata APIs rebuild lazily from train.lst on first use.
+        self.assertEqual(
+            [entry.identity for entry in clone.image_entries],
+            [entry.identity for entry in dataset.image_entries],
+        )
+        self.assertEqual(clone.sample_record(0)["identity"], "alice")
+
+    def test_return_identity_survives_pickling(self) -> None:
+        dataset = self.open_dataset(self.root, return_identity=True)
+        clone = pickle.loads(pickle.dumps(dataset))
+        self.addCleanup(clone.close)
+        for index in (0, 4, 8):
+            self.assertEqual(clone[index][2], dataset[index][2])
+
+    def test_reader_pickle_keeps_columns_not_index_objects(self) -> None:
+        reader = self.open_reader(self.root)
+        state = reader.__getstate__()
+        self.assertIsNone(state["_entries"])
+        self.assertIsNone(state["_handle"])
+
+        clone = pickle.loads(pickle.dumps(reader))
+        self.addCleanup(clone.close)
+        self.assertIsNone(clone._entries)
+        self.assertEqual(list(clone.keys), list(reader.keys))
+        self.assertEqual(list(clone.offsets), list(reader.offsets))
+        self.assertEqual(clone.entry(5), reader.entry(5))
+        self.assertEqual(clone.read_image(0), reader.read_image(0))
+
+    # -- listing fingerprint (M2) -----------------------------------------
+    def _clone(self, **kwargs) -> tuple[WebFaceRecordDataset, WebFaceRecordDataset]:
+        dataset = self.open_dataset(self.root, **kwargs)
+        clone = pickle.loads(pickle.dumps(dataset))
+        self.addCleanup(clone.close)
+        return dataset, clone
+
+    def test_lazy_listing_unchanged_rebuilds_full_metadata(self) -> None:
+        dataset, clone = self._clone()
+        self.assertIsNone(clone._entries)
+        self.assertIsNone(clone._image_entries)
+        self.assertEqual(clone._lst_sha256, dataset._lst_sha256)
+
+        self.assertEqual(
+            [
+                (entry.line_no, entry.identity, entry.source_path, entry.label)
+                for entry in clone.entries
+            ],
+            [
+                (entry.line_no, entry.identity, entry.source_path, entry.label)
+                for entry in dataset.entries
+            ],
+        )
+        self.assertEqual(
+            [
+                (entry.line_no, entry.identity, entry.source_path, entry.label)
+                for entry in clone.image_entries
+            ],
+            [
+                (entry.line_no, entry.identity, entry.source_path, entry.label)
+                for entry in dataset.image_entries
+            ],
+        )
+        self.assertEqual(clone.sample_record(0), dataset.sample_record(0))
+
+    def test_lazy_listing_rejects_modified_content_same_row_count(self) -> None:
+        dataset, clone = self._clone()
+        lst_path = self.root / "train.lst"
+        text = lst_path.read_text(encoding="utf-8")
+        self.assertIn("alice", text)
+        # Same number of lines, different content: the SHA-256 must catch it.
+        lst_path.write_text(text.replace("alice", "zoe"), encoding="utf-8")
+
+        with self.assertRaises(WebFaceAlignmentError):
+            _ = clone.image_entries
+        with self.assertRaises(WebFaceAlignmentError):
+            clone.sample_record(0)
+        self.assertIsNone(clone._entries)
+        self.assertIsNone(clone._image_entries)
+
+    def test_lazy_listing_rejects_truncation(self) -> None:
+        dataset, clone = self._clone()
+        lst_path = self.root / "train.lst"
+        lines = lst_path.read_text(encoding="utf-8").splitlines()
+        lst_path.write_text(lines[0] + "\n", encoding="utf-8")
+
+        with self.assertRaises(WebFaceAlignmentError):
+            _ = clone.entries
+        self.assertIsNone(clone._entries)
+        self.assertIsNone(clone._image_entries)
+
+    def test_getitem_does_not_touch_listing_metadata(self) -> None:
+        dataset, clone = self._clone()
+        self.assertIsNone(clone._entries)
+        self.assertIsNone(clone._image_entries)
+        expected_tensor, expected_label = dataset[0]
+
+        with mock.patch(
+            "data_pipeline.webface.file_sha256",
+            side_effect=AssertionError("__getitem__ must not hash train.lst"),
+        ), mock.patch(
+            "data_pipeline.webface.read_train_lst",
+            side_effect=AssertionError("__getitem__ must not parse train.lst"),
+        ):
+            tensor, label = clone[0]
+
+        self.assertTrue(torch.equal(tensor, expected_tensor))
+        self.assertEqual(label, expected_label)
+        self.assertIsNone(clone._entries)
+        self.assertIsNone(clone._image_entries)
 
 
 # ---------------------------------------------------------------------------

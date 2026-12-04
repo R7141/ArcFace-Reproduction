@@ -21,6 +21,7 @@ No ``models/`` code, no Stage 2 module and no training loop is touched here.
 
 from __future__ import annotations
 
+from array import array
 from io import BytesIO
 from pathlib import Path
 from typing import Callable, Dict, List, Sequence, Tuple, Union
@@ -30,7 +31,7 @@ from PIL import Image
 from torch import Tensor
 from torch.utils.data import Dataset
 
-from .manifest import DataPipelineError
+from .manifest import DataPipelineError, file_sha256
 from .preprocessing import INPUT_SIZE, build_transform
 from .recordio import RecordIOReader
 from .train_list import (
@@ -80,6 +81,10 @@ class WebFaceRecordDataset(Dataset):
     allow_resize:
         Permit a non-112x112 JPEG (resized by the transform).  Off by default so
         a mis-wired bundle fails loudly instead of silently rescaling.
+    rec_path / idx_path / lst_path:
+        Optional explicit paths.  Default to ``<root>/train.rec``,
+        ``<root>/train.idx`` and ``<root>/train.lst``; the factory uses these
+        overrides when the YAML config points at a differently named bundle.
     """
 
     def __init__(
@@ -90,35 +95,56 @@ class WebFaceRecordDataset(Dataset):
         return_identity: bool = False,
         strict_alignment: bool = True,
         allow_resize: bool = False,
+        rec_path: PathLike | None = None,
+        idx_path: PathLike | None = None,
+        lst_path: PathLike | None = None,
     ) -> None:
         self.root = Path(root)
         if not self.root.is_dir():
             raise WebFaceAlignmentError(f"dataset root not found: {self.root}")
 
-        self.rec_path = self.root / "train.rec"
-        self.idx_path = self.root / "train.idx"
-        self.lst_path = self.root / "train.lst"
+        self.rec_path = Path(rec_path) if rec_path is not None else self.root / "train.rec"
+        self.idx_path = Path(idx_path) if idx_path is not None else self.root / "train.idx"
+        self.lst_path = Path(lst_path) if lst_path is not None else self.root / "train.lst"
         for path in (self.rec_path, self.idx_path, self.lst_path):
             if not path.is_file():
                 raise FileNotFoundError(f"dataset file not found: {path}")
 
-        self.entries: List[LstEntry] = read_train_lst(self.lst_path)
-        self.image_entries: List[LstEntry] = annotated_entries(self.entries)
-        self.class_to_idx: Dict[str, int] = build_class_mapping(self.entries)
+        # Fingerprint the listing while it is being loaded.  It is retained
+        # through pickling so a worker that lazily rebuilds entries can prove
+        # it is reading the same file the labels were built from.
+        self._lst_sha256: str = file_sha256(self.lst_path)
+        entries = read_train_lst(self.lst_path)
+        image_entries = annotated_entries(entries)
+        if not image_entries:
+            raise WebFaceAlignmentError(
+                f"{self.lst_path}: no annotated rows, nothing to train on"
+            )
+
+        class_to_idx: Dict[str, int] = build_class_mapping(entries)
+        self.class_to_idx: Dict[str, int] = class_to_idx
+        # ``build_class_mapping`` sorts identities and assigns 0..C-1, so the
+        # identity of label ``i`` is exactly the i-th inserted mapping key.
+        identities = [""] * len(class_to_idx)
+        for identity, label in class_to_idx.items():
+            identities[label] = identity
+        self._identities: Tuple[str, ...] = tuple(identities)
+        # Per-sample labels are the only large column needed by ``__getitem__``.
+        self._labels = array("i", (class_to_idx[entry.identity] for entry in image_entries))
+        # ``entries`` / ``image_entries`` stay available as properties but are
+        # dropped from the pickle and rebuilt from ``train.lst`` on demand.
+        self._entries: List[LstEntry] | None = entries
+        self._image_entries: List[LstEntry] | None = image_entries
+
         self.transform: Transform = transform or build_transform()
         self.return_identity = return_identity
         self.allow_resize = allow_resize
 
         self.reader = RecordIOReader(self.rec_path, self.idx_path)
 
-        if not self.image_entries:
-            raise WebFaceAlignmentError(
-                f"{self.lst_path}: no annotated rows, nothing to train on"
-            )
-
         if strict_alignment:
             self._verify_alignment()
-            mismatches = check_label_consistency(self.entries, self.class_to_idx)
+            mismatches = check_label_consistency(entries, class_to_idx)
             if mismatches:
                 first = mismatches[0]
                 raise WebFaceAlignmentError(
@@ -126,6 +152,67 @@ class WebFaceRecordDataset(Dataset):
                     f"frozen class mapping, first at line {first[0]} "
                     f"(label={first[1]}, expected={first[2]})"
                 )
+
+    # -- lazily rebuilt listing views --------------------------------------
+    def _load_listing(self) -> None:
+        """Rebuild ``entries`` / ``image_entries`` after pickling.
+
+        The worker only calls this from debug/metadata APIs.  It refuses to
+        return metadata if ``train.lst`` changed, so a stale listing can never
+        silently disagree with the frozen ``_labels`` used by ``__getitem__``.
+        Both caches are assigned only after every check succeeds.
+        """
+
+        try:
+            current = file_sha256(self.lst_path)
+        except OSError as exc:
+            raise WebFaceAlignmentError(
+                f"{self.lst_path}: cannot verify listing after unpickling: {exc}"
+            ) from exc
+        if current != self._lst_sha256:
+            raise WebFaceAlignmentError(
+                f"{self.lst_path}: train.lst changed since the dataset was "
+                f"created (sha256 {current[:12]}... != "
+                f"{self._lst_sha256[:12]}...); refusing to return stale metadata"
+            )
+
+        entries = read_train_lst(self.lst_path)
+        image_entries = annotated_entries(entries)
+        if len(image_entries) != len(self._labels):
+            raise WebFaceAlignmentError(
+                f"{self.lst_path}: rebuilt {len(image_entries)} annotated rows "
+                f"but the dataset holds {len(self._labels)} labels"
+            )
+        self._entries = entries
+        self._image_entries = image_entries
+
+    @property
+    def entries(self) -> List[LstEntry]:
+        """Every parsed ``train.lst`` row (rebuilt after unpickling)."""
+
+        if self._entries is None:
+            self._load_listing()
+        return self._entries
+
+    @property
+    def image_entries(self) -> List[LstEntry]:
+        """Annotated rows, in dataset order (rebuilt after unpickling)."""
+
+        if self._image_entries is None:
+            self._load_listing()
+        return self._image_entries
+
+    def __getstate__(self) -> dict:
+        state = self.__dict__.copy()
+        # 494k LstEntry objects are ~120 MiB; workers only need the compact
+        # label column plus the paths.  ``sample_record``/``entries`` reparse
+        # ``train.lst`` lazily in the worker when actually requested.
+        state["_entries"] = None
+        state["_image_entries"] = None
+        return state
+
+    def __setstate__(self, state: dict) -> None:
+        self.__dict__.update(state)
 
     # -- alignment ---------------------------------------------------------
     def _verify_alignment(self) -> None:
@@ -165,7 +252,7 @@ class WebFaceRecordDataset(Dataset):
 
     # -- dataset -----------------------------------------------------------
     def __len__(self) -> int:
-        return len(self.image_entries)
+        return len(self._labels)
 
     @property
     def num_classes(self) -> int:
@@ -177,7 +264,7 @@ class WebFaceRecordDataset(Dataset):
     def labels(self) -> Tuple[int, ...]:
         """Labels of every indexable record, in dataset order."""
 
-        return tuple(self.class_to_idx[entry.identity] for entry in self.image_entries)
+        return tuple(int(value) for value in self._labels)
 
     def close(self) -> None:
         self.reader.close()
@@ -192,15 +279,19 @@ class WebFaceRecordDataset(Dataset):
         if not isinstance(index, int) or isinstance(index, bool):
             raise TypeError(f"index must be int, got {type(index).__name__}")
         if index < 0:
-            index += len(self.image_entries)
-        if not 0 <= index < len(self.image_entries):
+            index += len(self._labels)
+        if not 0 <= index < len(self._labels):
             raise IndexError(
-                f"index out of range for {len(self.image_entries)} records: {index}"
+                f"index out of range for {len(self._labels)} records: {index}"
             )
         return index
 
     def sample_record(self, index: int) -> Dict[str, object]:
-        """Debug metadata for ``index`` without decoding the image."""
+        """Debug metadata for ``index`` without decoding the image.
+
+        After unpickling, this reparses ``train.lst`` once to rebuild the
+        ``LstEntry`` view; ``__getitem__`` never needs that parse.
+        """
 
         index = self._normalise_index(index)
         entry = self.image_entries[index]
@@ -209,7 +300,7 @@ class WebFaceRecordDataset(Dataset):
             "record_sequence": self.reader.header(index).sequence,
             "source_path": entry.source_path,
             "identity": entry.identity,
-            "label": self.class_to_idx[entry.identity],
+            "label": int(self._labels[index]),
             "lst_line": entry.line_no,
         }
 
@@ -240,8 +331,7 @@ class WebFaceRecordDataset(Dataset):
                 f"record {index}: transform produced {tuple(tensor.shape)}, "
                 f"expected {(3, *INPUT_SIZE)}"
             )
-        entry = self.image_entries[index]
-        label = self.class_to_idx[entry.identity]
+        label = int(self._labels[index])
         if self.return_identity:
-            return tensor, label, entry.identity
+            return tensor, label, self._identities[label]
         return tensor, label
