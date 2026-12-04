@@ -43,6 +43,7 @@ Example
 
 from __future__ import annotations
 
+import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 
@@ -137,17 +138,21 @@ class FaceRecognitionModel(nn.Module):
         """
         features = self._backbone_features(images)
 
-        if self.head_type == "arcface":
-            if labels is None and self.training:
-                raise ValueError(
-                    "FaceRecognitionModel(head_type='arcface') requires labels "
-                    "in training mode. Pass labels for margin logits, call "
-                    "model.eval() for inference logits without margin, or use "
-                    "extract_features(...) to obtain embeddings."
-                )
-            return self.head(features, labels)
+        # Keep classification-head calculations in FP32 when AMP is enabled.
+        # The backbone can still benefit from autocast mixed precision.
+        with torch.autocast(device_type=features.device.type, enabled=False):
+            features = features.float()
+            if self.head_type == "arcface":
+                if labels is None and self.training:
+                    raise ValueError(
+                        "FaceRecognitionModel(head_type='arcface') requires labels "
+                        "in training mode. Pass labels for margin logits, call "
+                        "model.eval() for inference logits without margin, or use "
+                        "extract_features(...) to obtain embeddings."
+                    )
+                return self.head(features, labels)
 
-        return self.head(features)
+            return self.head(features)
 
     def extract_features(self, images: Tensor, normalize: bool = False) -> Tensor:
         """Return ``[B, embedding_dim]`` features, optionally L2-normalised.
