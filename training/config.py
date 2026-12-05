@@ -76,6 +76,10 @@ _TRAINING_FIELDS = frozenset(
         "milestones",
         "t_max",
         "eta_min",
+        "warmup",
+        "warmup_steps",
+        "warmup_start_factor",
+        "warmup_epochs",
         "log_interval",
         "checkpoint_interval",
         "output_dir",
@@ -219,6 +223,11 @@ class TrainingConfig:
     device: str = "auto"
     use_amp: bool = False
     gradient_clip_norm: float | None = None
+    #: Linear LR warm-up: ``none`` | ``steps`` | ``epochs``.
+    warmup: str = "none"
+    warmup_steps: int = 500
+    warmup_start_factor: float = 0.01
+    warmup_epochs: float = 1.0
 
     def __post_init__(self) -> None:
         epochs = _as_int(self.epochs, "training.epochs", minimum=1)
@@ -293,6 +302,28 @@ class TrainingConfig:
             minimum=0.0,
             strict=True,
         )
+        warmup = _as_str(self.warmup, "training.warmup").lower()
+        if warmup not in ("none", "steps", "epochs"):
+            raise ConfigError(
+                "training.warmup: expected 'none', 'steps' or 'epochs', "
+                f"got {warmup!r}"
+            )
+        warmup_steps = _as_int(
+            self.warmup_steps, "training.warmup_steps", minimum=1
+        )
+        warmup_start_factor = _as_float(
+            self.warmup_start_factor,
+            "training.warmup_start_factor",
+            minimum=0.0,
+            maximum=1.0,
+            strict=True,
+        )
+        warmup_epochs = _as_float(
+            self.warmup_epochs,
+            "training.warmup_epochs",
+            minimum=0.0,
+            strict=True,
+        )
         object.__setattr__(self, "epochs", epochs)
         object.__setattr__(self, "optimizer", optimizer)
         object.__setattr__(self, "learning_rate", learning_rate)
@@ -310,6 +341,10 @@ class TrainingConfig:
         object.__setattr__(self, "device", device)
         object.__setattr__(self, "use_amp", use_amp)
         object.__setattr__(self, "gradient_clip_norm", gradient_clip_norm)
+        object.__setattr__(self, "warmup", warmup)
+        object.__setattr__(self, "warmup_steps", warmup_steps)
+        object.__setattr__(self, "warmup_start_factor", warmup_start_factor)
+        object.__setattr__(self, "warmup_epochs", warmup_epochs)
 
 
 @dataclass(frozen=True)
@@ -568,6 +603,10 @@ def load_train_config(path: str | Path) -> TrainConfig:
         device=training_raw.get("device", "auto"),
         use_amp=training_raw.get("use_amp", False),
         gradient_clip_norm=training_raw.get("gradient_clip_norm"),
+        warmup=training_raw.get("warmup", "none"),
+        warmup_steps=training_raw.get("warmup_steps", 500),
+        warmup_start_factor=training_raw.get("warmup_start_factor", 0.01),
+        warmup_epochs=training_raw.get("warmup_epochs", 1.0),
     )
 
     return TrainConfig(

@@ -25,12 +25,14 @@ from torch.utils.data import DataLoader
 from data_pipeline import DatasetInfo
 
 from .checkpoint import (
+    CheckpointError,
     restore_checkpoint,
     save_checkpoint,
     validate_checkpoint,
 )
 from .config import TrainConfig
 from .logger import EpochCSVLogger
+from .optim import build_warmup
 
 __all__ = ["Trainer", "resolve_device", "seed_everything"]
 
@@ -132,6 +134,14 @@ class Trainer:
         else:
             self.scaler = None
 
+        try:
+            steps_per_epoch: int | None = len(dataloader)  # type: ignore[arg-type]
+        except TypeError:
+            steps_per_epoch = None
+        self.warmup = build_warmup(
+            optimizer, config.training, steps_per_epoch=steps_per_epoch
+        )
+
         parameter_device = next(model.parameters()).device
         if parameter_device.type != self.device.type or (
             self.device.index is not None
@@ -161,6 +171,9 @@ class Trainer:
             images = images.to(self.device, non_blocking=True)
             labels = labels.to(self.device, non_blocking=True)
             batch_size = int(images.shape[0])
+
+            if self.warmup is not None and not self.warmup.finished:
+                self.warmup.apply(self.global_step)
 
             self.optimizer.zero_grad(set_to_none=True)
             with torch.autocast(
@@ -195,6 +208,8 @@ class Trainer:
             samples += batch_size
             self.global_step += 1
             self.samples_seen += batch_size
+            if self.warmup is not None and not self.warmup.finished:
+                self.warmup.advance()
 
             if log_interval and self.global_step % log_interval == 0:
                 lr = self.optimizer.param_groups[0]["lr"]
@@ -222,7 +237,9 @@ class Trainer:
             "epoch_duration_seconds": float(duration),
         }
 
-        if self.scheduler is not None:
+        if self.scheduler is not None and (
+            self.warmup is None or self.warmup.finished
+        ):
             self.scheduler.step()
 
         _LOGGER.info(
@@ -248,6 +265,7 @@ class Trainer:
             optimizer=self.optimizer,
             scheduler=self.scheduler,
             scaler=self.scaler,
+            warmup=self.warmup,
             config=self.config,
             dataset_info=self.dataset_info,
         )
@@ -264,6 +282,7 @@ class Trainer:
                 optimizer=self.optimizer,
                 scheduler=self.scheduler,
                 scaler=self.scaler,
+                warmup=self.warmup,
                 config=self.config,
                 dataset_info=self.dataset_info,
             )
@@ -297,6 +316,7 @@ class Trainer:
             optimizer=self.optimizer,
             scheduler=self.scheduler,
             scaler=self.scaler,
+            warmup=self.warmup,
         )
         self.start_epoch = int(checkpoint["epoch"]) + 1
         self.global_step = int(checkpoint["global_step"])

@@ -193,6 +193,7 @@ def save_checkpoint(
     scaler: GradScaler | None,
     config: TrainConfig,
     dataset_info: DatasetInfo,
+    warmup: Any | None = None,
 ) -> None:
     """Atomically save a complete epoch-boundary checkpoint."""
 
@@ -217,6 +218,7 @@ def save_checkpoint(
             if scaler is not None and scaler.is_enabled()
             else None
         ),
+        "warmup_state": warmup.state_dict() if warmup is not None else None,
         **capture_rng_state(),
     }
     _atomic_torch_save(path, payload)
@@ -331,6 +333,24 @@ def validate_checkpoint(
                 "different optimizer/scheduler/AMP settings"
             )
 
+    # Warm-up fields are absent from pre-warmup checkpoints; treat a missing
+    # value as the documented default so old checkpoints stay resumable.
+    _WARMUP_DEFAULTS = {
+        "warmup": "none",
+        "warmup_steps": 500,
+        "warmup_start_factor": 0.01,
+        "warmup_epochs": 1.0,
+    }
+    for field, default in _WARMUP_DEFAULTS.items():
+        saved_value = saved_training.get(field, default)
+        current_value = current_training.get(field, default)
+        if saved_value != current_value:
+            raise CheckpointError(
+                f"checkpoint training.{field} is {saved_value!r}, "
+                f"current config is {current_value!r}; refusing to resume with "
+                "a different warm-up schedule"
+            )
+
     completed_epoch = int(checkpoint["epoch"])
     saved_epochs = saved_training.get("epochs")
     if isinstance(saved_epochs, bool) or not isinstance(saved_epochs, int):
@@ -438,8 +458,9 @@ def restore_checkpoint(
     optimizer: Optimizer,
     scheduler: LRScheduler | None,
     scaler: GradScaler | None,
+    warmup: Any | None = None,
 ) -> None:
-    """Restore model/optimizer/scheduler/scaler and RNG state.
+    """Restore model/optimizer/scheduler/scaler/warmup and RNG state.
 
     The scheduler object must already be constructed from the current optimizer;
     this function loads its state **after** construction and never re-creates it.
@@ -452,4 +473,14 @@ def restore_checkpoint(
     scaler_state = checkpoint.get("grad_scaler_state")
     if scaler is not None and scaler_state is not None:
         scaler.load_state_dict(scaler_state)
+    if warmup is not None:
+        warmup_state = checkpoint.get("warmup_state")
+        if warmup_state is None:
+            raise CheckpointError(
+                "checkpoint has no warmup_state but the current trainer enables warm-up"
+            )
+        try:
+            warmup.load_state_dict(warmup_state)
+        except ValueError as exc:
+            raise CheckpointError(f"incompatible warmup state: {exc}") from exc
     restore_rng_state(checkpoint)
