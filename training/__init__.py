@@ -7,6 +7,7 @@ This package provides:
 * :mod:`training.optim` -- optimizer / scheduler builders;
 * :mod:`training.checkpoint` -- atomic checkpoint save/load + validation;
 * :mod:`training.logger` -- append-only CSV epoch logger;
+* :mod:`training.monitor` -- runtime metrics and effective-config snapshots;
 * :mod:`training.trainer` -- the epoch training loop.
 
 Dataset/DataLoader construction lives in :mod:`data_pipeline.factory`.
@@ -29,6 +30,7 @@ from .class_mapping import (
     mapping_sha256,
     save_class_mapping,
 )
+from .monitor import MonitorError, TrainingMonitor, write_config_snapshot
 
 __all__ = [
     "ConfigError",
@@ -40,6 +42,9 @@ __all__ = [
     "TrainConfig",
     "load_train_config",
     "resolve_pin_memory",
+    "MonitorError",
+    "TrainingMonitor",
+    "write_config_snapshot",
     "canonical_mapping_bytes",
     "load_class_mapping",
     "mapping_sha256",

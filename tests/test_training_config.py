@@ -200,6 +200,25 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(cfg.model.scale, 32.0)
         self.assertIsNone(cfg.model.margin)
 
+    def test_gpu_profile_matches_approved_baseline(self) -> None:
+        cfg = load_train_config(REPO_ROOT / "configs" / "train.gpu.yaml")
+        self.assertEqual(cfg.data.batch_size, 64)
+        self.assertEqual(cfg.data.num_workers, 4)
+        self.assertTrue(cfg.data.pin_memory)
+        self.assertTrue(cfg.data.persistent_workers)
+        self.assertEqual(cfg.training.device, "cuda")
+        self.assertTrue(cfg.training.use_amp)
+        self.assertEqual(cfg.training.optimizer, "sgd")
+        self.assertEqual(cfg.training.learning_rate, 0.1)
+        self.assertEqual(cfg.training.momentum, 0.9)
+        self.assertEqual(cfg.training.weight_decay, 0.0005)
+        self.assertEqual(cfg.training.scheduler, "cosine")
+        self.assertEqual(cfg.training.t_max, 10)
+        self.assertEqual(cfg.training.eta_min, 0.00001)
+        self.assertEqual(cfg.training.epochs, 10)
+        self.assertEqual(cfg.training.log_interval, 100)
+        self.assertIsNone(cfg.training.gradient_clip_norm)
+
     # -- frozen ------------------------------------------------------------
     def test_config_objects_are_frozen(self) -> None:
         cfg = load_train_config(self.minimal())

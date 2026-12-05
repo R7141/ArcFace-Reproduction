@@ -11,12 +11,44 @@
 python scripts/train.py --config configs/train.yaml
 python scripts/train.py --config configs/train.yaml --resume runs/train/checkpoints/last.pt
 python scripts/train.py --config configs/train.yaml --device cpu
+python scripts/train.py --config configs/train.yaml --dataset-root "<absolute data root>" --device cpu
 ```
 
 - 从项目根目录运行；
 - 导入 `scripts/train.py` 不会启动训练，只有 `main()` / `__main__` 会；
 - `--device` 覆盖 YAML 的 `training.device`；
-- `--resume` 恢复 checkpoint，并从保存 epoch 的下一个 epoch 继续。
+- `--resume` 恢复 checkpoint，并从保存 epoch 的下一个 epoch 继续；
+- `--dataset-root` 覆盖数据集根目录，优先级最高。
+
+### 1.1 数据集路径优先级
+
+```text
+--dataset-root
+    > ARCFACE_DATASET_ROOT
+    > YAML data.dataset_root
+```
+
+- `--dataset-root` 必须使用绝对路径；
+- `ARCFACE_DATASET_ROOT` 必须使用绝对路径，空值或未设置时回退 YAML；
+- YAML 相对路径仍以 YAML 文件所在目录为基准；
+- 公共 `configs/train.yaml` 只保留相对占位路径，不写入个人机器路径；
+- 入口会记录最终使用的数据集根目录及来源（`cli` / `env` / `yaml`）。
+
+### 1.2 CPU / GPU Profile
+
+```powershell
+# CPU（成员 A）
+$env:ARCFACE_DATASET_ROOT="<faces_webface_112x112 绝对路径>"
+python scripts/train.py --config configs/train.yaml --device cpu
+
+# GPU（成员 B）
+$env:ARCFACE_DATASET_ROOT="<faces_webface_112x112 绝对路径>"
+python scripts/train.py --config configs/train.gpu.yaml --device cuda
+```
+
+`configs/train.yaml` 是可移植默认配置；`configs/train.gpu.yaml` 是 B 机临时 GPU
+Profile（bs=64、AMP、`num_workers=4`、Cosine）。GPU Profile 中的 `num_workers`
+和 `lr=0.1` 仍需在 B 机复测/收敛验证，不代表最终正式参数。
 
 ---
 
@@ -122,6 +154,10 @@ epoch_duration_seconds
 - `class_to_idx` 与 `mapping_sha256`
 - Python / NumPy / PyTorch CPU / CUDA RNG 状态
 - `grad_scaler_state`（AMP 启用时）
+- `warmup_state`（启用 Warmup 时）
+- `monitor_state`（阶段 A2：累计 optimizer update / AMP skip / 峰值显存；旧 checkpoint 缺失时按 0 处理）
+  - `optimizer_updates + amp_skipped_updates` 必须等于 `step_attempts`；
+  - 旧格式缺少 `step_attempts` 时按前两者之和推导。
 
 保存：
 
@@ -164,6 +200,57 @@ epoch,global_step,average_loss,learning_rate,samples_seen,epoch_duration_seconds
 
 恢复训练时继续追加，不覆盖已有行。控制台使用标准 `logging`，默认每
 `log_interval` 个 global step 输出一次，epoch 结束输出汇总。
+
+### 6.1 运行时监控（阶段 A2）
+
+CSV 保持六个字段不变，更丰富的指标写入：
+
+```
+runs/train/runtime_metrics.json
+```
+
+每个 epoch 一条记录，主要字段：
+
+- 显存（单位 **MiB**）：
+  - `epoch_peak_memory_allocated_mib` / `epoch_peak_memory_reserved_mib`：本 epoch 训练区间峰值；
+  - `peak_memory_allocated_mib` / `peak_memory_reserved_mib`：本次训练（含 Resume 前已恢复值）的累计最大值；
+  - CPU 训练时为 `null`；CUDA 每个 epoch 开始时重置峰值统计，但累计峰值单独保存，不会丢失。
+- 梯度范数：
+  - `gradient_norm_mean` / `gradient_norm_max`：梯度裁剪前的 L2 范数；
+  - `gradient_norm_after_clip_mean` / `gradient_norm_after_clip_max`：启用裁剪时裁剪后的 L2 范数；
+  - `gradient_norm_nonfinite_count`：出现 inf / NaN 的 batch 数；
+  - AMP 下先 `GradScaler.unscale_()` 再统计，记录的是真实梯度范数。
+- 更新计数：
+  - `optimizer_updates`：成功执行的 optimizer 更新数（累计）；
+  - `amp_skipped_updates`：GradScaler 因 inf / NaN 跳过的更新数（累计）；
+  - `step_attempts`：到达 optimizer step 的 batch 数（累计）；
+  - `amp_scale`：epoch 结束时的 GradScaler scale；FP32 为 `null`；
+  - `epoch_*` 前缀为当前 epoch 的数，无前缀为累计数。
+
+AMP skip 判定读取 `GradScaler` 内部用于决定是否调用 `optimizer.step()` 的
+`found_inf_per_device` 标志，而不是用 scale 下降次数推断；scale 正常增长不会
+被计为 skip。AMP 已启用但内部状态缺失、结构异常或标志读取失败时，
+`amp_step_skipped()` 抛出 `MonitorError`，不会静默返回 `False`。该字段依赖
+PyTorch 内部结构，升级 PyTorch 时需重新运行专项测试。
+
+### 6.2 配置快照（阶段 A2）
+
+启动训练时写入最终生效配置：
+
+```
+runs/train/config_snapshot.json                         # 新训练
+runs/train/config_snapshot_resume_epoch_XXXX.json       # Resume
+```
+
+- 内容来自解析后的 dataclass 配置，已包含 YAML 默认值、`--dataset-root` /
+  `ARCFACE_DATASET_ROOT` 数据根覆盖、`--device` 覆盖；
+- `effective` 字段补充运行时才确定的值，例如实际 device、`model.num_classes`、
+  Cosine `T_max`、`pin_memory`、分类头实际生效的 `scale` / `margin`；
+- `dataset` 记录根目录、manifest、样本数、类别数、mapping SHA-256；
+- Resume 使用独立文件名，原训练快照保持不变；
+- 相同内容重复写入是幂等的；内容不同时写入带序号的文件（如
+  `config_snapshot_002.json`），不覆盖历史、不阻塞 Resume；
+- 自动遮蔽形如 password / token / secret / api_key 的敏感键。
 
 ---
 

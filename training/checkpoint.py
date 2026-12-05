@@ -194,6 +194,7 @@ def save_checkpoint(
     config: TrainConfig,
     dataset_info: DatasetInfo,
     warmup: Any | None = None,
+    monitor: Any | None = None,
 ) -> None:
     """Atomically save a complete epoch-boundary checkpoint."""
 
@@ -219,6 +220,7 @@ def save_checkpoint(
             else None
         ),
         "warmup_state": warmup.state_dict() if warmup is not None else None,
+        "monitor_state": monitor.state_dict() if monitor is not None else None,
         **capture_rng_state(),
     }
     _atomic_torch_save(path, payload)
@@ -459,6 +461,7 @@ def restore_checkpoint(
     scheduler: LRScheduler | None,
     scaler: GradScaler | None,
     warmup: Any | None = None,
+    monitor: Any | None = None,
 ) -> None:
     """Restore model/optimizer/scheduler/scaler/warmup and RNG state.
 
@@ -483,4 +486,9 @@ def restore_checkpoint(
             warmup.load_state_dict(warmup_state)
         except ValueError as exc:
             raise CheckpointError(f"incompatible warmup state: {exc}") from exc
+    if monitor is not None:
+        try:
+            monitor.load_state_dict(checkpoint.get("monitor_state"))
+        except (TypeError, ValueError) as exc:
+            raise CheckpointError(f"incompatible monitor state: {exc}") from exc
     restore_rng_state(checkpoint)

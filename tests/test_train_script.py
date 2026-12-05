@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import csv
 import importlib.util
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests.recordio_fixture import write_bundle
 
@@ -24,13 +27,20 @@ def _load_script():
 
 class TrainScriptTest(unittest.TestCase):
     def write_config(
-        self, root: Path, bundle: Path, output: Path, epochs: int
+        self,
+        root: Path,
+        bundle: Path,
+        output: Path,
+        epochs: int,
+        *,
+        configured_root: Path | None = None,
     ) -> Path:
         config_path = root / "train.yaml"
+        config_root = bundle if configured_root is None else configured_root
         config_path.write_text(
             "data:\n"
             "  dataset_type: recordio\n"
-            f"  dataset_root: '{bundle.as_posix()}'\n"
+            f"  dataset_root: '{config_root.as_posix()}'\n"
             "  batch_size: 4\n"
             "  num_workers: 0\n"
             "  drop_last: false\n"
@@ -60,7 +70,14 @@ class TrainScriptTest(unittest.TestCase):
             config_path = self.write_config(root, bundle, output, epochs=1)
             self.assertEqual(
                 module.main(
-                    ["--config", str(config_path), "--device", "cpu"]
+                    [
+                        "--config",
+                        str(config_path),
+                        "--dataset-root",
+                        str(bundle),
+                        "--device",
+                        "cpu",
+                    ]
                 ),
                 0,
             )
@@ -71,6 +88,19 @@ class TrainScriptTest(unittest.TestCase):
                 rows = list(csv.DictReader(handle))
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["epoch"], "1")
+
+            snapshot = json.loads(
+                (output / "config_snapshot.json").read_text(encoding="utf-8")
+            )
+            self.assertFalse(snapshot["resume"])
+            self.assertEqual(snapshot["dataset_root_source"], "cli")
+            self.assertEqual(
+                Path(snapshot["config"]["data"]["dataset_root"]).resolve(),
+                bundle.resolve(),
+            )
+            self.assertEqual(snapshot["effective"]["device"], "cpu")
+            self.assertIsNone(snapshot["effective"]["scale"])
+            self.assertIsNone(snapshot["effective"]["margin"])
 
     def test_main_resume_continues_without_repeating_epoch(self) -> None:
         module = _load_script()
@@ -84,14 +114,31 @@ class TrainScriptTest(unittest.TestCase):
             )
             output = root / "run"
             first_config = self.write_config(root, bundle, output, epochs=1)
-            self.assertEqual(module.main(["--config", str(first_config)]), 0)
+            self.assertEqual(
+                module.main(
+                    [
+                        "--config",
+                        str(first_config),
+                        "--dataset-root",
+                        str(bundle),
+                    ]
+                ),
+                0,
+            )
             checkpoint = output / "checkpoints" / "last.pt"
             self.assertTrue(checkpoint.is_file())
 
             second_config = self.write_config(root, bundle, output, epochs=2)
             self.assertEqual(
                 module.main(
-                    ["--config", str(second_config), "--resume", str(checkpoint)]
+                    [
+                        "--config",
+                        str(second_config),
+                        "--dataset-root",
+                        str(bundle),
+                        "--resume",
+                        str(checkpoint),
+                    ]
                 ),
                 0,
             )
@@ -100,6 +147,55 @@ class TrainScriptTest(unittest.TestCase):
             ) as handle:
                 rows = list(csv.DictReader(handle))
             self.assertEqual([row["epoch"] for row in rows], ["1", "2"])
+
+            resume_snapshot = json.loads(
+                (output / "config_snapshot_resume_epoch_0001.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            self.assertTrue(resume_snapshot["resume"])
+            self.assertEqual(resume_snapshot["checkpoint_epoch"], 1)
+            self.assertEqual(
+                resume_snapshot["config"]["training"]["epochs"], 2
+            )
+            self.assertTrue((output / "config_snapshot.json").is_file())
+
+    def test_environment_dataset_root_override_is_snapshotted(self) -> None:
+        module = _load_script()
+        with tempfile.TemporaryDirectory() as holder:
+            root = Path(holder)
+            bundle = root / "bundle"
+            write_bundle(
+                bundle,
+                identities=("alice", "bob", "carol", "dave"),
+                images_per_identity=2,
+            )
+            output = root / "run"
+            config_path = self.write_config(
+                root,
+                bundle,
+                output,
+                epochs=1,
+                configured_root=root / "missing-configured-root",
+            )
+            with mock.patch.dict(
+                os.environ, {module.DATASET_ROOT_ENV: str(bundle)}, clear=False
+            ):
+                self.assertEqual(
+                    module.main(
+                        ["--config", str(config_path), "--device", "cpu"]
+                    ),
+                    0,
+                )
+            snapshot = json.loads(
+                (output / "config_snapshot.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(snapshot["dataset_root_source"], "env")
+            self.assertEqual(
+                Path(snapshot["config"]["data"]["dataset_root"]).resolve(),
+                bundle.resolve(),
+            )
+            self.assertEqual(snapshot["effective"]["device"], "cpu")
 
 
 if __name__ == "__main__":

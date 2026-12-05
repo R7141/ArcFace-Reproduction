@@ -81,11 +81,47 @@ runtime:
   seed: 42
 ```
 
-### 2.1 路径基准（固定）
+### 2.1 路径基准与覆盖优先级
 
 **YAML 中的相对路径一律相对于该 YAML 文件所在目录解析**，与启动进程的当前
 工作目录无关。`configs/train.yaml` 的 `../data/raw/...` 因此指向仓库根下的
 `data/raw/...`。绝对路径原样保留。
+
+正式训练支持按机器覆盖数据集根目录，优先级为：
+
+```text
+CLI --dataset-root
+    > ARCFACE_DATASET_ROOT
+    > YAML data.dataset_root
+```
+
+- `--dataset-root` 与 `ARCFACE_DATASET_ROOT` 必须使用绝对路径；
+- 环境变量为空或未设置时回退 YAML；
+- 公共 `configs/train.yaml` / `configs/train.gpu.yaml` 只保留公共占位路径，
+  不写入成员 A/B 的个人绝对路径；
+- 入口会记录最终路径和来源（`cli` / `env` / `yaml`）；
+- 覆盖只改变 `dataset_root`；`rec_path/idx_path/train_list_path` 仍按 YAML
+  目录解析，推荐保持 `null`，让它们跟随 `<root>/train.*`。
+
+Windows 示例：
+
+```powershell
+# 设置数据集目录（绝对路径）
+$env:ARCFACE_DATASET_ROOT="A:\桌面\机器学习\faces_webface_112x112"
+
+# CPU（成员 A）
+python scripts/train.py --config configs/train.yaml --device cpu
+
+# GPU（成员 B）
+$env:ARCFACE_DATASET_ROOT="E:\E盘桌面\机器学习\大作业\faces_webface_112x112\faces_webface_112x112"
+python scripts/train.py --config configs/train.gpu.yaml --device cuda
+
+# 单次 CLI 覆盖，优先级高于环境变量和 YAML
+python scripts/train.py --config configs/train.yaml --dataset-root "C:\data\faces_webface_112x112" --device cpu
+```
+
+路径不存在时入口会报出实际使用的 dataset root，并提示使用
+`--dataset-root` 或 `ARCFACE_DATASET_ROOT`；不会自动创建目录或静默回退。
 
 加载配置**不检查文件是否存在**；存在性、文件类型与 RecordIO 对齐由
 `build_training_dataset()` 检查，便于在数据未挂载时先审查配置。
@@ -96,7 +132,7 @@ runtime:
 |---|---|
 | 未知字段 | 顶层或任意 section 内出现未知键 → `ConfigError`（不静默忽略） |
 | `dataset_type` | 只允许 `directory` / `recordio` |
-| `dataset_root` | 必填 |
+| `dataset_root` | 必填；可被 `--dataset-root`（最高）或 `ARCFACE_DATASET_ROOT` 覆盖 |
 | `manifest_path` | `directory` 模式必填 |
 | `batch_size` / `num_workers` | 整数；`batch_size >= 1`，`num_workers >= 0`；拒绝 bool |
 | `pin_memory` | `true` / `false` / `null` |

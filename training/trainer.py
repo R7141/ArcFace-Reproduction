@@ -32,6 +32,7 @@ from .checkpoint import (
 )
 from .config import TrainConfig
 from .logger import EpochCSVLogger
+from .monitor import TrainingMonitor, amp_step_skipped, compute_gradient_norm
 from .optim import build_warmup
 
 __all__ = ["Trainer", "resolve_device", "seed_everything"]
@@ -96,6 +97,7 @@ class Trainer:
         dataset_info: DatasetInfo,
         device: str | torch.device | None = None,
         logger: EpochCSVLogger | None = None,
+        monitor: TrainingMonitor | None = None,
         scaler: GradScaler | None = None,
         start_epoch: int = 1,
         global_step: int = 0,
@@ -114,6 +116,7 @@ class Trainer:
             else resolve_device(config.training.device)
         )
         self.logger = logger
+        self.monitor = monitor
         self.start_epoch = int(start_epoch)
         self.global_step = int(global_step)
         self.samples_seen = int(samples_seen)
@@ -166,6 +169,9 @@ class Trainer:
         started = time.perf_counter()
         log_interval = self.config.training.log_interval
 
+        if self.monitor is not None:
+            self.monitor.begin_epoch()
+
         for batch_index, batch in enumerate(self.dataloader, start=1):
             images, labels = batch
             images = images.to(self.device, non_blocking=True)
@@ -187,22 +193,60 @@ class Trainer:
             if self.use_amp:
                 assert self.scaler is not None
                 self.scaler.scale(loss).backward()
-                if self.config.training.gradient_clip_norm is not None:
+                # Monitoring needs true (unscaled) gradients.  ``GradScaler.step``
+                # will not unscale twice, so this does not change the update.
+                if (
+                    self.monitor is not None
+                    or self.config.training.gradient_clip_norm is not None
+                ):
                     self.scaler.unscale_(self.optimizer)
+                gradient_norm: float | None = None
+                gradient_norm_after_clip: float | None = None
+                if self.monitor is not None:
+                    gradient_norm = compute_gradient_norm(
+                        list(self.model.parameters())
+                    )
+                if self.config.training.gradient_clip_norm is not None:
                     torch.nn.utils.clip_grad_norm_(
                         self.model.parameters(),
                         self.config.training.gradient_clip_norm,
                     )
+                    if self.monitor is not None:
+                        gradient_norm_after_clip = compute_gradient_norm(
+                            list(self.model.parameters())
+                        )
                 self.scaler.step(self.optimizer)
+                amp_skipped = (
+                    amp_step_skipped(self.scaler, self.optimizer)
+                    if self.monitor is not None
+                    else False
+                )
                 self.scaler.update()
             else:
                 loss.backward()
+                gradient_norm = None
+                gradient_norm_after_clip = None
+                if self.monitor is not None:
+                    gradient_norm = compute_gradient_norm(
+                        list(self.model.parameters())
+                    )
                 if self.config.training.gradient_clip_norm is not None:
                     torch.nn.utils.clip_grad_norm_(
                         self.model.parameters(),
                         self.config.training.gradient_clip_norm,
                     )
+                    if self.monitor is not None:
+                        gradient_norm_after_clip = compute_gradient_norm(
+                            list(self.model.parameters())
+                        )
                 self.optimizer.step()
+                amp_skipped = False
+
+            if self.monitor is not None:
+                self.monitor.record_gradient(
+                    gradient_norm, after_clip=gradient_norm_after_clip
+                )
+                self.monitor.record_optimizer_update(skipped=amp_skipped)
 
             running_loss += float(loss.detach().item()) * batch_size
             samples += batch_size
@@ -237,6 +281,18 @@ class Trainer:
             "epoch_duration_seconds": float(duration),
         }
 
+        if self.monitor is not None:
+            self.monitor.end_epoch(
+                stats,
+                epoch_samples=samples,
+                amp_scale=(
+                    float(self.scaler.get_scale())
+                    if self.scaler is not None
+                    else None
+                ),
+                amp_enabled=self.use_amp,
+            )
+
         if self.scheduler is not None and (
             self.warmup is None or self.warmup.finished
         ):
@@ -266,6 +322,7 @@ class Trainer:
             scheduler=self.scheduler,
             scaler=self.scaler,
             warmup=self.warmup,
+            monitor=self.monitor,
             config=self.config,
             dataset_info=self.dataset_info,
         )
@@ -283,6 +340,7 @@ class Trainer:
                 scheduler=self.scheduler,
                 scaler=self.scaler,
                 warmup=self.warmup,
+                monitor=self.monitor,
                 config=self.config,
                 dataset_info=self.dataset_info,
             )
@@ -310,6 +368,59 @@ class Trainer:
             config=self.config,
             scheduler=self.scheduler,
         )
+        if self.warmup is not None:
+            warmup_state = checkpoint.get("warmup_state")
+            if warmup_state is None:
+                raise CheckpointError(
+                    "checkpoint has no warmup_state but the current trainer "
+                    "enables warm-up"
+                )
+            # The scheduler state is the authoritative initial/base LR source;
+            # optimizer.param_groups["lr"] is the current LR and must not be
+            # compared to warm-up base_lrs.
+            base_lrs_reference: list[float] | None = None
+            scheduler_state = checkpoint.get("scheduler_state_dict")
+            if isinstance(scheduler_state, dict):
+                raw_base_lrs = scheduler_state.get("base_lrs")
+                if isinstance(raw_base_lrs, (list, tuple)) and raw_base_lrs:
+                    try:
+                        base_lrs_reference = [float(value) for value in raw_base_lrs]
+                    except (TypeError, ValueError) as exc:
+                        raise CheckpointError(
+                            "checkpoint scheduler base_lrs is invalid"
+                        ) from exc
+            if base_lrs_reference is None:
+                saved_lr = checkpoint.get("training_config", {}).get("learning_rate")
+                if (
+                    isinstance(saved_lr, (int, float))
+                    and not isinstance(saved_lr, bool)
+                ):
+                    base_lrs_reference = [float(saved_lr)] * len(
+                        self.optimizer.param_groups
+                    )
+            try:
+                self.warmup.validate_state_dict(
+                    warmup_state, base_lrs_reference=base_lrs_reference
+                )
+            except (TypeError, ValueError) as exc:
+                raise CheckpointError(f"incompatible warmup state: {exc}") from exc
+
+            expected_step_count = min(
+                int(checkpoint["global_step"]),
+                int(warmup_state["total_steps"]),
+            )
+            if int(warmup_state["step_count"]) != expected_step_count:
+                raise CheckpointError(
+                    "checkpoint warmup step_count does not match global_step: "
+                    f"step_count={warmup_state['step_count']}, "
+                    f"global_step={checkpoint['global_step']}, "
+                    f"expected={expected_step_count}"
+                )
+        if self.monitor is not None:
+            try:
+                self.monitor.validate_state_dict(checkpoint.get("monitor_state"))
+            except (TypeError, ValueError) as exc:
+                raise CheckpointError(f"incompatible monitor state: {exc}") from exc
         restore_checkpoint(
             checkpoint,
             model=self.model,
@@ -317,10 +428,13 @@ class Trainer:
             scheduler=self.scheduler,
             scaler=self.scaler,
             warmup=self.warmup,
+            monitor=self.monitor,
         )
         self.start_epoch = int(checkpoint["epoch"]) + 1
         self.global_step = int(checkpoint["global_step"])
         self.samples_seen = int(checkpoint["samples_seen"])
+        if self.monitor is not None:
+            self.monitor.reconcile(int(checkpoint["epoch"]))
         if self.logger is not None:
             self.logger.reconcile(
                 checkpoint_epoch=int(checkpoint["epoch"]),

@@ -17,8 +17,12 @@ data:
   # "recordio"  -> WebFaceRecordDataset over train.rec / train.idx / train.lst
   dataset_type: recordio
 
-  # Example relative to configs/.  On member A the real bundle lives elsewhere;
-  # replace with the absolute path (e.g. A:/桌面/机器学习/faces_webface_112x112).
+  # Public placeholder path relative to this YAML file.  Do not put a
+  # machine-specific absolute path in this tracked file.
+  # Override priority: --dataset-root > ARCFACE_DATASET_ROOT > this value.
+  # Example:
+  #   $env:ARCFACE_DATASET_ROOT="<your faces_webface_112x112 directory>"
+  #   python scripts/train.py --config configs/train.yaml --device cpu
   dataset_root: "../data/raw/faces_webface_112x112"
 
   # directory mode: required. class_to_idx.json must sit next to the manifest.

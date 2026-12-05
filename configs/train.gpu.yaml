@@ -1,0 +1,61 @@
+# GPU training profile for member B (RTX 5070 Laptop / 8 GB, Windows 11).
+#
+# Dataset path is intentionally a public placeholder.  Override it per machine:
+#   CLI:  --dataset-root <absolute path>        (highest priority)
+#   Env:  ARCFACE_DATASET_ROOT=<absolute path>
+#   YAML: data.dataset_root below               (lowest priority)
+# Do not put member A/B absolute paths in this tracked file.
+#
+# This is a temporary GPU baseline, not final convergence evidence.
+# num_workers=4 must be re-measured on member B; lr=0.1 is not yet
+# a convergence-validated learning rate.  Warmup is intentionally not included.
+
+data:
+  dataset_type: recordio
+  dataset_root: "../data/raw/faces_webface_112x112"
+  manifest_path: null
+  train_list_path: null
+  rec_path: null
+  idx_path: null
+
+  batch_size: 64
+  num_workers: 4
+  pin_memory: true
+  persistent_workers: true
+  drop_last: true
+
+image:
+  image_size: 112
+  mean: [0.5, 0.5, 0.5]
+  std: [0.5, 0.5, 0.5]
+
+model:
+  num_classes: null
+  head_type: arcface
+  embedding_dim: 512
+  scale: null
+  margin: null
+
+runtime:
+  seed: 42
+
+training:
+  epochs: 10
+  optimizer: sgd
+  learning_rate: 0.1
+  momentum: 0.9
+  weight_decay: 0.0005
+
+  scheduler: cosine
+  step_size: 5
+  gamma: 0.1
+  milestones: [5, 10]
+  t_max: 10
+  eta_min: 0.00001
+
+  log_interval: 100
+  checkpoint_interval: 1
+  output_dir: "../runs/train-gpu"
+  device: cuda
+  use_amp: true
+  gradient_clip_norm: null

@@ -8,6 +8,8 @@ would make the resume/checkpoint state ambiguous.
 
 from __future__ import annotations
 
+import math
+
 from torch import nn
 from torch.optim import AdamW, Optimizer, SGD
 from torch.optim.lr_scheduler import (
@@ -170,20 +172,125 @@ class WarmupController:
                 group["lr"] = base_lr
 
     def load_state_dict(self, state: dict) -> None:
-        saved_mode = state.get("mode")
-        saved_total = state.get("total_steps")
-        if saved_mode != self.mode or int(saved_total or -1) != self.total_steps:
+        parsed = self._validate_state_dict(state)
+        self.step_count = parsed["step_count"]
+        self.base_lrs = parsed["base_lrs"]
+
+    def validate_state_dict(
+        self,
+        state: dict,
+        *,
+        base_lrs_reference: list[float] | None = None,
+    ) -> None:
+        """Validate a serialized warm-up state without mutating the controller."""
+
+        self._validate_state_dict(state, base_lrs_reference=base_lrs_reference)
+
+    def _validate_state_dict(
+        self,
+        state: dict,
+        *,
+        base_lrs_reference: list[float] | None = None,
+    ) -> dict:
+        if not isinstance(state, dict):
+            raise ValueError(
+                f"warmup state must be a dict, got {type(state).__name__}"
+            )
+        required = {
+            "mode",
+            "total_steps",
+            "step_count",
+            "start_factor",
+            "base_lrs",
+        }
+        missing = sorted(required - set(state))
+        if missing:
+            raise ValueError(f"warmup state is missing field(s): {missing}")
+
+        saved_mode = state["mode"]
+        saved_total = state["total_steps"]
+        if not isinstance(saved_mode, str):
+            raise ValueError(f"warmup state mode must be a string, got {saved_mode!r}")
+        if (
+            isinstance(saved_total, bool)
+            or not isinstance(saved_total, int)
+            or saved_total < 1
+        ):
+            raise ValueError(
+                f"warmup state total_steps must be a positive integer, "
+                f"got {saved_total!r}"
+            )
+        if saved_mode != self.mode or saved_total != self.total_steps:
             raise ValueError(
                 "checkpoint warmup state does not match the current schedule: "
                 f"mode {saved_mode!r} vs {self.mode!r}, "
                 f"total {saved_total!r} vs {self.total_steps}"
             )
-        self.step_count = int(state.get("step_count", 0))
-        base_lrs = state.get("base_lrs")
-        if base_lrs is not None:
-            self.base_lrs = [float(value) for value in base_lrs]
-            if len(self.base_lrs) != len(self.optimizer.param_groups):
-                raise ValueError("checkpoint warmup base_lrs size mismatch")
+
+        saved_start = state["start_factor"]
+        if isinstance(saved_start, bool) or not isinstance(saved_start, (int, float)):
+            raise ValueError(
+                f"warmup state start_factor must be numeric, got {saved_start!r}"
+            )
+        saved_start = float(saved_start)
+        if not 0.0 < saved_start <= 1.0 or abs(saved_start - self.start_factor) > 1e-12:
+            raise ValueError(
+                "checkpoint warmup state start_factor "
+                f"{saved_start!r} does not match current {self.start_factor!r}"
+            )
+
+        saved_step = state["step_count"]
+        if isinstance(saved_step, bool) or not isinstance(saved_step, int):
+            raise ValueError(
+                f"warmup state step_count must be an integer, got {saved_step!r}"
+            )
+        if not 0 <= saved_step <= self.total_steps:
+            raise ValueError(
+                "warmup state step_count must be in "
+                f"[0, {self.total_steps}], got {saved_step}"
+            )
+
+        saved_base_lrs = state["base_lrs"]
+        if not isinstance(saved_base_lrs, (list, tuple)) or len(saved_base_lrs) != len(
+            self.optimizer.param_groups
+        ):
+            raise ValueError(
+                "checkpoint warmup base_lrs size mismatch: "
+                f"{len(saved_base_lrs) if isinstance(saved_base_lrs, (list, tuple)) else 'invalid'} "
+                f"vs {len(self.optimizer.param_groups)}"
+            )
+        base_lrs: list[float] = []
+        for index, value in enumerate(saved_base_lrs):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(
+                    f"warmup state base_lrs[{index}] must be numeric, got {value!r}"
+                )
+            value = float(value)
+            if not math.isfinite(value) or value <= 0.0:
+                raise ValueError(
+                    f"warmup state base_lrs[{index}] must be finite and positive, "
+                    f"got {value!r}"
+                )
+            base_lrs.append(value)
+
+        if base_lrs_reference is not None:
+            if len(base_lrs_reference) != len(base_lrs):
+                raise ValueError(
+                    "warmup base_lrs reference size mismatch: "
+                    f"{len(base_lrs_reference)} vs {len(base_lrs)}"
+                )
+            for index, (saved, expected) in enumerate(
+                zip(base_lrs, base_lrs_reference)
+            ):
+                if not math.isclose(
+                    saved, float(expected), rel_tol=0.0, abs_tol=1e-12
+                ):
+                    raise ValueError(
+                        f"warmup state base_lrs[{index}]={saved!r} does not "
+                        f"match checkpoint LR state {float(expected)!r}"
+                    )
+
+        return {"step_count": saved_step, "base_lrs": base_lrs}
 
     def state_dict(self) -> dict:
         return {
