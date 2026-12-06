@@ -1,0 +1,36 @@
+{
+  "generated_at": "2026-12-06T19:16:29",
+  "os": "Windows-11-10.0.26300-SP0",
+  "python": "3.13.18",
+  "torch": "2.9.1+cu130",
+  "torchvision": "0.24.1+cu130",
+  "cuda_runtime": "13.0",
+  "cudnn": 91200,
+  "gpu": {
+    "name": "NVIDIA GeForce RTX 5070 Laptop GPU",
+    "total_memory_gib": 7.96,
+    "capability": "12.0"
+  },
+  "driver": "582.05",
+  "repo_commit": "0474092ed8a83803f00d94b553dd23f3972f498b",
+  "dataset": {
+    "dataset_type": "recordio",
+    "image_size": 112,
+    "manifest": null,
+    "mapping_sha256": "9ea13cab9e6935de773d6e74ce83d9a87fec7bb820e7d1aed801644e2657a9f5",
+    "num_channels": 3,
+    "num_classes": 10572,
+    "num_samples": 490623,
+    "root": "E:\\E盘桌面\\机器学习\\大作业\\faces_webface_112x112\\faces_webface_112x112"
+  },
+  "checkpoint": {
+    "path": "D:\\ArcFace_formal-run\\checkpoints\\last.pt",
+    "epoch": 10,
+    "global_step": 76650,
+    "samples_seen": 4905600
+  },
+  "commands": {
+    "train": "python scripts/train.py --config configs/train.formal.yaml --device cuda",
+    "evaluate": "python scripts/evaluate_verification.py --checkpoint D:\\ArcFace_formal-run\\checkpoints\\last.pt --bins-dir <dataset_root> --device cuda --batch-size 256 --folds 10 --only <name>.bin --json D:\\ArcFace_formal-run\\evaluation\\<name>.json"
+  }
+}

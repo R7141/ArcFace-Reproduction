@@ -1,0 +1,633 @@
+{
+  "checkpoint": "D:\\ArcFace_formal-run\\checkpoints\\last.pt",
+  "weights": {
+    "epoch": 10,
+    "global_step": 76650,
+    "samples_seen": 4905600
+  },
+  "tolerance": {
+    "threshold": 0.0001,
+    "accuracy": 1e-09
+  },
+  "sets": {
+    "lfw": {
+      "folds_checked": 10,
+      "coverage_ok": true,
+      "disjoint_ok": true,
+      "max_threshold_diff": 0.0,
+      "max_accuracy_diff": 0.0,
+      "reported_mean_accuracy": 0.9501666666666667,
+      "oracle_mean_accuracy": 0.9578333333333333,
+      "oracle_gap": 0.0076666666666665995,
+      "ok": true,
+      "folds": [
+        {
+          "fold": 0,
+          "threshold_recomputed": 0.9661923050880432,
+          "threshold_recorded": 0.9661923050880432,
+          "test_accuracy_recomputed": 0.95,
+          "test_accuracy_recorded": 0.95,
+          "oracle_test_threshold": 0.968585729598999,
+          "oracle_test_accuracy": 0.9566666666666667
+        },
+        {
+          "fold": 1,
+          "threshold_recomputed": 0.9685091376304626,
+          "threshold_recorded": 0.9685091376304626,
+          "test_accuracy_recomputed": 0.9283333333333333,
+          "test_accuracy_recorded": 0.9283333333333333,
+          "oracle_test_threshold": 0.9659664630889893,
+          "oracle_test_accuracy": 0.9366666666666666
+        },
+        {
+          "fold": 2,
+          "threshold_recomputed": 0.9661923050880432,
+          "threshold_recorded": 0.9661923050880432,
+          "test_accuracy_recomputed": 0.95,
+          "test_accuracy_recorded": 0.95,
+          "oracle_test_threshold": 0.9685091376304626,
+          "oracle_test_accuracy": 0.9533333333333334
+        },
+        {
+          "fold": 3,
+          "threshold_recomputed": 0.9661923050880432,
+          "threshold_recorded": 0.9661923050880432,
+          "test_accuracy_recomputed": 0.9416666666666667,
+          "test_accuracy_recorded": 0.9416666666666667,
+          "oracle_test_threshold": 0.967070996761322,
+          "oracle_test_accuracy": 0.9483333333333334
+        },
+        {
+          "fold": 4,
+          "threshold_recomputed": 0.9661923050880432,
+          "threshold_recorded": 0.9661923050880432,
+          "test_accuracy_recomputed": 0.9433333333333334,
+          "test_accuracy_recorded": 0.9433333333333334,
+          "oracle_test_threshold": 0.9606472849845886,
+          "oracle_test_accuracy": 0.9433333333333334
+        },
+        {
+          "fold": 5,
+          "threshold_recomputed": 0.9661923050880432,
+          "threshold_recorded": 0.9661923050880432,
+          "test_accuracy_recomputed": 0.9583333333333334,
+          "test_accuracy_recorded": 0.9583333333333334,
+          "oracle_test_threshold": 0.9687702059745789,
+          "oracle_test_accuracy": 0.9633333333333334
+        },
+        {
+          "fold": 6,
+          "threshold_recomputed": 0.9661923050880432,
+          "threshold_recorded": 0.9661923050880432,
+          "test_accuracy_recomputed": 0.9583333333333334,
+          "test_accuracy_recorded": 0.9583333333333334,
+          "oracle_test_threshold": 0.962837815284729,
+          "oracle_test_accuracy": 0.9633333333333334
+        },
+        {
+          "fold": 7,
+          "threshold_recomputed": 0.9684420228004456,
+          "threshold_recorded": 0.9684420228004456,
+          "test_accuracy_recomputed": 0.945,
+          "test_accuracy_recorded": 0.945,
+          "oracle_test_threshold": 0.9630042314529419,
+          "oracle_test_accuracy": 0.9566666666666667
+        },
+        {
+          "fold": 8,
+          "threshold_recomputed": 0.9678006172180176,
+          "threshold_recorded": 0.9678006172180176,
+          "test_accuracy_recomputed": 0.9633333333333334,
+          "test_accuracy_recorded": 0.9633333333333334,
+          "oracle_test_threshold": 0.9628412127494812,
+          "oracle_test_accuracy": 0.9716666666666667
+        },
+        {
+          "fold": 9,
+          "threshold_recomputed": 0.9631093740463257,
+          "threshold_recorded": 0.9631093740463257,
+          "test_accuracy_recomputed": 0.9633333333333334,
+          "test_accuracy_recorded": 0.9633333333333334,
+          "oracle_test_threshold": 0.9689388275146484,
+          "oracle_test_accuracy": 0.985
+        }
+      ]
+    },
+    "agedb_30": {
+      "folds_checked": 10,
+      "coverage_ok": true,
+      "disjoint_ok": true,
+      "max_threshold_diff": 0.0,
+      "max_accuracy_diff": 0.0,
+      "reported_mean_accuracy": 0.7913333333333333,
+      "oracle_mean_accuracy": 0.8015000000000001,
+      "oracle_gap": 0.010166666666666768,
+      "ok": true,
+      "folds": [
+        {
+          "fold": 0,
+          "threshold_recomputed": 0.9526235461235046,
+          "threshold_recorded": 0.9526235461235046,
+          "test_accuracy_recomputed": 0.8083333333333333,
+          "test_accuracy_recorded": 0.8083333333333333,
+          "oracle_test_threshold": 0.9541812539100647,
+          "oracle_test_accuracy": 0.815
+        },
+        {
+          "fold": 1,
+          "threshold_recomputed": 0.9530517756938934,
+          "threshold_recorded": 0.9530517756938934,
+          "test_accuracy_recomputed": 0.8066666666666666,
+          "test_accuracy_recorded": 0.8066666666666666,
+          "oracle_test_threshold": 0.9521360099315643,
+          "oracle_test_accuracy": 0.815
+        },
+        {
+          "fold": 2,
+          "threshold_recomputed": 0.9529993832111359,
+          "threshold_recorded": 0.9529993832111359,
+          "test_accuracy_recomputed": 0.8116666666666666,
+          "test_accuracy_recorded": 0.8116666666666666,
+          "oracle_test_threshold": 0.9502627551555634,
+          "oracle_test_accuracy": 0.8216666666666667
+        },
+        {
+          "fold": 3,
+          "threshold_recomputed": 0.9526235461235046,
+          "threshold_recorded": 0.9526235461235046,
+          "test_accuracy_recomputed": 0.795,
+          "test_accuracy_recorded": 0.795,
+          "oracle_test_threshold": 0.9536013603210449,
+          "oracle_test_accuracy": 0.7983333333333333
+        },
+        {
+          "fold": 4,
+          "threshold_recomputed": 0.9503563344478607,
+          "threshold_recorded": 0.9503563344478607,
+          "test_accuracy_recomputed": 0.7733333333333333,
+          "test_accuracy_recorded": 0.7733333333333333,
+          "oracle_test_threshold": 0.9526411592960358,
+          "oracle_test_accuracy": 0.785
+        },
+        {
+          "fold": 5,
+          "threshold_recomputed": 0.9526411592960358,
+          "threshold_recorded": 0.9526411592960358,
+          "test_accuracy_recomputed": 0.815,
+          "test_accuracy_recorded": 0.815,
+          "oracle_test_threshold": 0.948792040348053,
+          "oracle_test_accuracy": 0.8266666666666667
+        },
+        {
+          "fold": 6,
+          "threshold_recomputed": 0.952142983675003,
+          "threshold_recorded": 0.952142983675003,
+          "test_accuracy_recomputed": 0.78,
+          "test_accuracy_recorded": 0.78,
+          "oracle_test_threshold": 0.953685849905014,
+          "oracle_test_accuracy": 0.7916666666666666
+        },
+        {
+          "fold": 7,
+          "threshold_recomputed": 0.9531844258308411,
+          "threshold_recorded": 0.9531844258308411,
+          "test_accuracy_recomputed": 0.7333333333333333,
+          "test_accuracy_recorded": 0.7333333333333333,
+          "oracle_test_threshold": 0.9497879445552826,
+          "oracle_test_accuracy": 0.7516666666666667
+        },
+        {
+          "fold": 8,
+          "threshold_recomputed": 0.9526235461235046,
+          "threshold_recorded": 0.9526235461235046,
+          "test_accuracy_recomputed": 0.7666666666666667,
+          "test_accuracy_recorded": 0.7666666666666667,
+          "oracle_test_threshold": 0.9536668062210083,
+          "oracle_test_accuracy": 0.7816666666666666
+        },
+        {
+          "fold": 9,
+          "threshold_recomputed": 0.9530517756938934,
+          "threshold_recorded": 0.9530517756938934,
+          "test_accuracy_recomputed": 0.8233333333333334,
+          "test_accuracy_recorded": 0.8233333333333334,
+          "oracle_test_threshold": 0.9513502717018127,
+          "oracle_test_accuracy": 0.8283333333333334
+        }
+      ]
+    },
+    "cfp_ff": {
+      "folds_checked": 10,
+      "coverage_ok": true,
+      "disjoint_ok": true,
+      "max_threshold_diff": 0.0,
+      "max_accuracy_diff": 0.0,
+      "reported_mean_accuracy": 0.9488571428571427,
+      "oracle_mean_accuracy": 0.9532857142857141,
+      "oracle_gap": 0.004428571428571337,
+      "ok": true,
+      "folds": [
+        {
+          "fold": 0,
+          "threshold_recomputed": 0.9609282314777374,
+          "threshold_recorded": 0.9609282314777374,
+          "test_accuracy_recomputed": 0.9357142857142857,
+          "test_accuracy_recorded": 0.9357142857142857,
+          "oracle_test_threshold": 0.9568434655666351,
+          "oracle_test_accuracy": 0.94
+        },
+        {
+          "fold": 1,
+          "threshold_recomputed": 0.9609282314777374,
+          "threshold_recorded": 0.9609282314777374,
+          "test_accuracy_recomputed": 0.9585714285714285,
+          "test_accuracy_recorded": 0.9585714285714285,
+          "oracle_test_threshold": 0.9574913084506989,
+          "oracle_test_accuracy": 0.9614285714285714
+        },
+        {
+          "fold": 2,
+          "threshold_recomputed": 0.9609282314777374,
+          "threshold_recorded": 0.9609282314777374,
+          "test_accuracy_recomputed": 0.9442857142857143,
+          "test_accuracy_recorded": 0.9442857142857143,
+          "oracle_test_threshold": 0.961855947971344,
+          "oracle_test_accuracy": 0.9457142857142857
+        },
+        {
+          "fold": 3,
+          "threshold_recomputed": 0.9609282314777374,
+          "threshold_recorded": 0.9609282314777374,
+          "test_accuracy_recomputed": 0.9671428571428572,
+          "test_accuracy_recorded": 0.9671428571428572,
+          "oracle_test_threshold": 0.9601708054542542,
+          "oracle_test_accuracy": 0.9671428571428572
+        },
+        {
+          "fold": 4,
+          "threshold_recomputed": 0.9608067572116852,
+          "threshold_recorded": 0.9608067572116852,
+          "test_accuracy_recomputed": 0.9442857142857143,
+          "test_accuracy_recorded": 0.9442857142857143,
+          "oracle_test_threshold": 0.9632778763771057,
+          "oracle_test_accuracy": 0.95
+        },
+        {
+          "fold": 5,
+          "threshold_recomputed": 0.960989385843277,
+          "threshold_recorded": 0.960989385843277,
+          "test_accuracy_recomputed": 0.9585714285714285,
+          "test_accuracy_recorded": 0.9585714285714285,
+          "oracle_test_threshold": 0.9645207226276398,
+          "oracle_test_accuracy": 0.9642857142857143
+        },
+        {
+          "fold": 6,
+          "threshold_recomputed": 0.9609282314777374,
+          "threshold_recorded": 0.9609282314777374,
+          "test_accuracy_recomputed": 0.9514285714285714,
+          "test_accuracy_recorded": 0.9514285714285714,
+          "oracle_test_threshold": 0.9598093926906586,
+          "oracle_test_accuracy": 0.9528571428571428
+        },
+        {
+          "fold": 7,
+          "threshold_recomputed": 0.9609282314777374,
+          "threshold_recorded": 0.9609282314777374,
+          "test_accuracy_recomputed": 0.9557142857142857,
+          "test_accuracy_recorded": 0.9557142857142857,
+          "oracle_test_threshold": 0.9617102146148682,
+          "oracle_test_accuracy": 0.96
+        },
+        {
+          "fold": 8,
+          "threshold_recomputed": 0.9609282314777374,
+          "threshold_recorded": 0.9609282314777374,
+          "test_accuracy_recomputed": 0.9528571428571428,
+          "test_accuracy_recorded": 0.9528571428571428,
+          "oracle_test_threshold": 0.9627659618854523,
+          "oracle_test_accuracy": 0.96
+        },
+        {
+          "fold": 9,
+          "threshold_recomputed": 0.9625757336616516,
+          "threshold_recorded": 0.9625757336616516,
+          "test_accuracy_recomputed": 0.92,
+          "test_accuracy_recorded": 0.92,
+          "oracle_test_threshold": 0.9607762694358826,
+          "oracle_test_accuracy": 0.9314285714285714
+        }
+      ]
+    },
+    "cfp_fp": {
+      "folds_checked": 10,
+      "coverage_ok": true,
+      "disjoint_ok": true,
+      "max_threshold_diff": 0.0,
+      "max_accuracy_diff": 0.0,
+      "reported_mean_accuracy": 0.8652857142857142,
+      "oracle_mean_accuracy": 0.8731428571428571,
+      "oracle_gap": 0.007857142857142896,
+      "ok": true,
+      "folds": [
+        {
+          "fold": 0,
+          "threshold_recomputed": 0.9545252919197083,
+          "threshold_recorded": 0.9545252919197083,
+          "test_accuracy_recomputed": 0.8614285714285714,
+          "test_accuracy_recorded": 0.8614285714285714,
+          "oracle_test_threshold": 0.9558698236942291,
+          "oracle_test_accuracy": 0.8685714285714285
+        },
+        {
+          "fold": 1,
+          "threshold_recomputed": 0.9560198783874512,
+          "threshold_recorded": 0.9560198783874512,
+          "test_accuracy_recomputed": 0.8771428571428571,
+          "test_accuracy_recorded": 0.8771428571428571,
+          "oracle_test_threshold": 0.9565094411373138,
+          "oracle_test_accuracy": 0.88
+        },
+        {
+          "fold": 2,
+          "threshold_recomputed": 0.9545252919197083,
+          "threshold_recorded": 0.9545252919197083,
+          "test_accuracy_recomputed": 0.8542857142857143,
+          "test_accuracy_recorded": 0.8542857142857143,
+          "oracle_test_threshold": 0.9506372511386871,
+          "oracle_test_accuracy": 0.8657142857142858
+        },
+        {
+          "fold": 3,
+          "threshold_recomputed": 0.9559817910194397,
+          "threshold_recorded": 0.9559817910194397,
+          "test_accuracy_recomputed": 0.85,
+          "test_accuracy_recorded": 0.85,
+          "oracle_test_threshold": 0.9493865370750427,
+          "oracle_test_accuracy": 0.8671428571428571
+        },
+        {
+          "fold": 4,
+          "threshold_recomputed": 0.9559817910194397,
+          "threshold_recorded": 0.9559817910194397,
+          "test_accuracy_recomputed": 0.8271428571428572,
+          "test_accuracy_recorded": 0.8271428571428572,
+          "oracle_test_threshold": 0.954176664352417,
+          "oracle_test_accuracy": 0.83
+        },
+        {
+          "fold": 5,
+          "threshold_recomputed": 0.9558541476726532,
+          "threshold_recorded": 0.9558541476726532,
+          "test_accuracy_recomputed": 0.8785714285714286,
+          "test_accuracy_recorded": 0.8785714285714286,
+          "oracle_test_threshold": 0.9513247311115265,
+          "oracle_test_accuracy": 0.8828571428571429
+        },
+        {
+          "fold": 6,
+          "threshold_recomputed": 0.9545252919197083,
+          "threshold_recorded": 0.9545252919197083,
+          "test_accuracy_recomputed": 0.87,
+          "test_accuracy_recorded": 0.87,
+          "oracle_test_threshold": 0.9575622081756592,
+          "oracle_test_accuracy": 0.88
+        },
+        {
+          "fold": 7,
+          "threshold_recomputed": 0.9558541476726532,
+          "threshold_recorded": 0.9558541476726532,
+          "test_accuracy_recomputed": 0.8885714285714286,
+          "test_accuracy_recorded": 0.8885714285714286,
+          "oracle_test_threshold": 0.9539501965045929,
+          "oracle_test_accuracy": 0.8971428571428571
+        },
+        {
+          "fold": 8,
+          "threshold_recomputed": 0.9545227587223053,
+          "threshold_recorded": 0.9545227587223053,
+          "test_accuracy_recomputed": 0.88,
+          "test_accuracy_recorded": 0.88,
+          "oracle_test_threshold": 0.9560186266899109,
+          "oracle_test_accuracy": 0.8857142857142857
+        },
+        {
+          "fold": 9,
+          "threshold_recomputed": 0.9561426639556885,
+          "threshold_recorded": 0.9561426639556885,
+          "test_accuracy_recomputed": 0.8657142857142858,
+          "test_accuracy_recorded": 0.8657142857142858,
+          "oracle_test_threshold": 0.9538923799991608,
+          "oracle_test_accuracy": 0.8742857142857143
+        }
+      ]
+    },
+    "calfw": {
+      "folds_checked": 10,
+      "coverage_ok": true,
+      "disjoint_ok": true,
+      "max_threshold_diff": 0.0,
+      "max_accuracy_diff": 0.0,
+      "reported_mean_accuracy": 0.7836666666666666,
+      "oracle_mean_accuracy": 0.7935000000000001,
+      "oracle_gap": 0.009833333333333472,
+      "ok": true,
+      "folds": [
+        {
+          "fold": 0,
+          "threshold_recomputed": 0.9621068239212036,
+          "threshold_recorded": 0.9621068239212036,
+          "test_accuracy_recomputed": 0.7966666666666666,
+          "test_accuracy_recorded": 0.7966666666666666,
+          "oracle_test_threshold": 0.9594139754772186,
+          "oracle_test_accuracy": 0.8066666666666666
+        },
+        {
+          "fold": 1,
+          "threshold_recomputed": 0.9609275758266449,
+          "threshold_recorded": 0.9609275758266449,
+          "test_accuracy_recomputed": 0.7633333333333333,
+          "test_accuracy_recorded": 0.7633333333333333,
+          "oracle_test_threshold": 0.963202953338623,
+          "oracle_test_accuracy": 0.7733333333333333
+        },
+        {
+          "fold": 2,
+          "threshold_recomputed": 0.9621068239212036,
+          "threshold_recorded": 0.9621068239212036,
+          "test_accuracy_recomputed": 0.7816666666666666,
+          "test_accuracy_recorded": 0.7816666666666666,
+          "oracle_test_threshold": 0.9652796387672424,
+          "oracle_test_accuracy": 0.795
+        },
+        {
+          "fold": 3,
+          "threshold_recomputed": 0.9609076678752899,
+          "threshold_recorded": 0.9609076678752899,
+          "test_accuracy_recomputed": 0.8,
+          "test_accuracy_recorded": 0.8,
+          "oracle_test_threshold": 0.9675861299037933,
+          "oracle_test_accuracy": 0.81
+        },
+        {
+          "fold": 4,
+          "threshold_recomputed": 0.9609076678752899,
+          "threshold_recorded": 0.9609076678752899,
+          "test_accuracy_recomputed": 0.8016666666666666,
+          "test_accuracy_recorded": 0.8016666666666666,
+          "oracle_test_threshold": 0.9605184495449066,
+          "oracle_test_accuracy": 0.8033333333333333
+        },
+        {
+          "fold": 5,
+          "threshold_recomputed": 0.9607688784599304,
+          "threshold_recorded": 0.9607688784599304,
+          "test_accuracy_recomputed": 0.7983333333333333,
+          "test_accuracy_recorded": 0.7983333333333333,
+          "oracle_test_threshold": 0.962179571390152,
+          "oracle_test_accuracy": 0.8116666666666666
+        },
+        {
+          "fold": 6,
+          "threshold_recomputed": 0.963875949382782,
+          "threshold_recorded": 0.963875949382782,
+          "test_accuracy_recomputed": 0.7816666666666666,
+          "test_accuracy_recorded": 0.7816666666666666,
+          "oracle_test_threshold": 0.9664481282234192,
+          "oracle_test_accuracy": 0.8
+        },
+        {
+          "fold": 7,
+          "threshold_recomputed": 0.9607688784599304,
+          "threshold_recorded": 0.9607688784599304,
+          "test_accuracy_recomputed": 0.77,
+          "test_accuracy_recorded": 0.77,
+          "oracle_test_threshold": 0.961942732334137,
+          "oracle_test_accuracy": 0.775
+        },
+        {
+          "fold": 8,
+          "threshold_recomputed": 0.9621068239212036,
+          "threshold_recorded": 0.9621068239212036,
+          "test_accuracy_recomputed": 0.77,
+          "test_accuracy_recorded": 0.77,
+          "oracle_test_threshold": 0.9599626064300537,
+          "oracle_test_accuracy": 0.78
+        },
+        {
+          "fold": 9,
+          "threshold_recomputed": 0.9607429802417755,
+          "threshold_recorded": 0.9607429802417755,
+          "test_accuracy_recomputed": 0.7733333333333333,
+          "test_accuracy_recorded": 0.7733333333333333,
+          "oracle_test_threshold": 0.9545912146568298,
+          "oracle_test_accuracy": 0.78
+        }
+      ]
+    },
+    "cplfw": {
+      "folds_checked": 10,
+      "coverage_ok": true,
+      "disjoint_ok": true,
+      "max_threshold_diff": 0.0,
+      "max_accuracy_diff": 0.0,
+      "reported_mean_accuracy": 0.7678333333333334,
+      "oracle_mean_accuracy": 0.7756666666666667,
+      "oracle_gap": 0.007833333333333359,
+      "ok": true,
+      "folds": [
+        {
+          "fold": 0,
+          "threshold_recomputed": 0.9628347456455231,
+          "threshold_recorded": 0.9628347456455231,
+          "test_accuracy_recomputed": 0.7883333333333333,
+          "test_accuracy_recorded": 0.7883333333333333,
+          "oracle_test_threshold": 0.9650201499462128,
+          "oracle_test_accuracy": 0.8
+        },
+        {
+          "fold": 1,
+          "threshold_recomputed": 0.963225394487381,
+          "threshold_recorded": 0.963225394487381,
+          "test_accuracy_recomputed": 0.79,
+          "test_accuracy_recorded": 0.79,
+          "oracle_test_threshold": 0.9611035287380219,
+          "oracle_test_accuracy": 0.795
+        },
+        {
+          "fold": 2,
+          "threshold_recomputed": 0.9636169075965881,
+          "threshold_recorded": 0.9636169075965881,
+          "test_accuracy_recomputed": 0.7633333333333333,
+          "test_accuracy_recorded": 0.7633333333333333,
+          "oracle_test_threshold": 0.9597883522510529,
+          "oracle_test_accuracy": 0.775
+        },
+        {
+          "fold": 3,
+          "threshold_recomputed": 0.9633931517601013,
+          "threshold_recorded": 0.9633931517601013,
+          "test_accuracy_recomputed": 0.78,
+          "test_accuracy_recorded": 0.78,
+          "oracle_test_threshold": 0.9609508514404297,
+          "oracle_test_accuracy": 0.7833333333333333
+        },
+        {
+          "fold": 4,
+          "threshold_recomputed": 0.9636169075965881,
+          "threshold_recorded": 0.9636169075965881,
+          "test_accuracy_recomputed": 0.76,
+          "test_accuracy_recorded": 0.76,
+          "oracle_test_threshold": 0.9578920602798462,
+          "oracle_test_accuracy": 0.77
+        },
+        {
+          "fold": 5,
+          "threshold_recomputed": 0.9628347456455231,
+          "threshold_recorded": 0.9628347456455231,
+          "test_accuracy_recomputed": 0.7683333333333333,
+          "test_accuracy_recorded": 0.7683333333333333,
+          "oracle_test_threshold": 0.9638678431510925,
+          "oracle_test_accuracy": 0.775
+        },
+        {
+          "fold": 6,
+          "threshold_recomputed": 0.9632977545261383,
+          "threshold_recorded": 0.9632977545261383,
+          "test_accuracy_recomputed": 0.7983333333333333,
+          "test_accuracy_recorded": 0.7983333333333333,
+          "oracle_test_threshold": 0.9627750813961029,
+          "oracle_test_accuracy": 0.8
+        },
+        {
+          "fold": 7,
+          "threshold_recomputed": 0.9628347456455231,
+          "threshold_recorded": 0.9628347456455231,
+          "test_accuracy_recomputed": 0.7566666666666667,
+          "test_accuracy_recorded": 0.7566666666666667,
+          "oracle_test_threshold": 0.9639315009117126,
+          "oracle_test_accuracy": 0.765
+        },
+        {
+          "fold": 8,
+          "threshold_recomputed": 0.9632169008255005,
+          "threshold_recorded": 0.9632169008255005,
+          "test_accuracy_recomputed": 0.7333333333333333,
+          "test_accuracy_recorded": 0.7333333333333333,
+          "oracle_test_threshold": 0.9642658829689026,
+          "oracle_test_accuracy": 0.7383333333333333
+        },
+        {
+          "fold": 9,
+          "threshold_recomputed": 0.9636380076408386,
+          "threshold_recorded": 0.9636380076408386,
+          "test_accuracy_recomputed": 0.74,
+          "test_accuracy_recorded": 0.74,
+          "oracle_test_threshold": 0.9590588212013245,
+          "oracle_test_accuracy": 0.755
+        }
+      ]
+    }
+  },
+  "all_ok": true
+}

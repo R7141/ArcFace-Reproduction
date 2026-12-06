@@ -1,0 +1,134 @@
+{
+  "weights": {
+    "checkpoint": "D:\\ArcFace_formal-run\\checkpoints\\last.pt",
+    "format_version": 2,
+    "epoch": 10,
+    "global_step": 76650,
+    "samples_seen": 4905600,
+    "model_config": {
+      "head_type": "arcface",
+      "num_classes": 10572,
+      "embedding_dim": 512,
+      "scale": 64.0,
+      "margin": 0.5
+    },
+    "training_config": {
+      "epochs": 10,
+      "optimizer": "sgd",
+      "learning_rate": 0.05,
+      "momentum": 0.9,
+      "weight_decay": 0.0005,
+      "scheduler": "cosine",
+      "step_size": 5,
+      "gamma": 0.1,
+      "milestones": [
+        5,
+        10
+      ],
+      "t_max": 10,
+      "eta_min": 0.0,
+      "log_interval": 200,
+      "checkpoint_interval": 1,
+      "output_dir": "D:\\ArcFace_formal-run",
+      "device": "cuda",
+      "use_amp": true,
+      "gradient_clip_norm": null,
+      "warmup": "steps",
+      "warmup_steps": 500,
+      "warmup_start_factor": 0.01,
+      "warmup_epochs": 1.0
+    }
+  },
+  "device": "cuda",
+  "results": {
+    "cplfw.bin": {
+      "num_images": 12000,
+      "num_pairs": 6000,
+      "protocol": "LFW 10-fold, contiguous 600-pair folds, threshold on train folds",
+      "result": {
+        "k": 10,
+        "num_pairs": 6000,
+        "folds": [
+          {
+            "fold": 0,
+            "threshold": 0.9628347456455231,
+            "train_accuracy": 0.7674074074074074,
+            "accuracy": 0.7883333333333333,
+            "test_pairs": 600
+          },
+          {
+            "fold": 1,
+            "threshold": 0.963225394487381,
+            "train_accuracy": 0.7674074074074074,
+            "accuracy": 0.79,
+            "test_pairs": 600
+          },
+          {
+            "fold": 2,
+            "threshold": 0.9636169075965881,
+            "train_accuracy": 0.7705555555555555,
+            "accuracy": 0.7633333333333333,
+            "test_pairs": 600
+          },
+          {
+            "fold": 3,
+            "threshold": 0.9633931517601013,
+            "train_accuracy": 0.7685185185185185,
+            "accuracy": 0.78,
+            "test_pairs": 600
+          },
+          {
+            "fold": 4,
+            "threshold": 0.9636169075965881,
+            "train_accuracy": 0.7709259259259259,
+            "accuracy": 0.76,
+            "test_pairs": 600
+          },
+          {
+            "fold": 5,
+            "threshold": 0.9628347456455231,
+            "train_accuracy": 0.7696296296296297,
+            "accuracy": 0.7683333333333333,
+            "test_pairs": 600
+          },
+          {
+            "fold": 6,
+            "threshold": 0.9632977545261383,
+            "train_accuracy": 0.7664814814814814,
+            "accuracy": 0.7983333333333333,
+            "test_pairs": 600
+          },
+          {
+            "fold": 7,
+            "threshold": 0.9628347456455231,
+            "train_accuracy": 0.7709259259259259,
+            "accuracy": 0.7566666666666667,
+            "test_pairs": 600
+          },
+          {
+            "fold": 8,
+            "threshold": 0.9632169008255005,
+            "train_accuracy": 0.7737037037037037,
+            "accuracy": 0.7333333333333333,
+            "test_pairs": 600
+          },
+          {
+            "fold": 9,
+            "threshold": 0.9636380076408386,
+            "train_accuracy": 0.7731481481481481,
+            "accuracy": 0.74,
+            "test_pairs": 600
+          }
+        ],
+        "accuracy_mean": 0.7678333333333334,
+        "accuracy_std": 0.020399482564243867,
+        "accuracy_min": 0.7333333333333333,
+        "accuracy_max": 0.7983333333333333,
+        "score_min": 0.899483859539032,
+        "score_max": 0.9987717270851135,
+        "score_mean_same": 0.9715301420092582,
+        "score_mean_diff": 0.9489272452394167
+      }
+    }
+  }
+}

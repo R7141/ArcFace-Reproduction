@@ -1,0 +1,7 @@
+﻿set=lfw exit=0 seconds=13.5
+set=agedb_30 exit=0 seconds=11
+set=cfp_ff exit=0 seconds=12.1
+set=cfp_fp exit=0 seconds=11.9
+set=calfw exit=0 seconds=11.2
+set=cplfw exit=0 seconds=11.2
+run_start=2026-12-06T18:05:28 run_end=2026-12-06T18:06:39
