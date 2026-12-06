@@ -41,3 +41,6 @@ logs/
 *.pt
 *.ckpt
 *.onnx
+
+# Formal delivery package (handed to member A as a zip; keep out of Git)
+ArcFace_formal-run/
