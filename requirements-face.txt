@@ -1,0 +1,12 @@
+# Optional inference dependencies for the Stage C2 face detection / alignment
+# pipeline (face_pipeline/).  Kept separate from requirements.txt so the
+# training environment is unchanged.
+#
+# Verified on Python 3.13.18 / Windows CPU:
+#   pip install -r requirements-face.txt
+#   onnxruntime 1.32.0  (CPUExecutionProvider)
+#
+# Do NOT install onnxruntime and onnxruntime-gpu together.  On a headless
+# Linux server, replace opencv-python with opencv-python-headless, never both.
+onnxruntime>=1.20,<2
+opencv-python>=4.8
