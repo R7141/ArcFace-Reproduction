@@ -2,7 +2,7 @@
 
 > 分支：`main`  
 > 基线 HEAD：`e88fed0cca5988dcc9b902349f0e406d4b140fe0`  
-> 状态：实现与测试完成，已按用户要求提交（**未 push / 未 merge**），等待成员 A 审查。
+> 状态：实现与测试完成，已按用户要求提交，等待成员 A 审查。
 
 ---
 
@@ -299,7 +299,9 @@ RGB 输入校验。未采用 `insightface` 包，因此没有该依赖。
 
 ---
 
-## 9. `git diff --stat` 与 `git status --short`（提交前快照）
+## 9. Git 状态与提交记录
+
+### 9.1 提交前快照
 
 ```text
 $ git diff --stat
@@ -330,15 +332,48 @@ $ git status --short
 ?? tests/test_face_pipeline.py
 ```
 
-`git diff --stat` 为空是因为所有变更都是**未跟踪的新文件**；没有对已跟踪文件
-做任何修改。本报告文件自身也在未跟踪列表中（写入时尚未被 Git 记录）。
+提交前 `git diff --stat` 为空，是因为所有变更都是**未跟踪的新文件**；没有对已
+跟踪文件做修改。
 
-提交时只 `git add` 上述代码、测试和文档；`local_models/det_500m.onnx` 被
-`*.onnx` 忽略，不会进入提交。提交后 `git status` 应为空（除被忽略的权重外）。
+### 9.2 提交后状态
+
+实现提交：
+
+```text
+b04a75a feat(face-pipeline): 新增 SCRFD 人脸检测与五点对齐（阶段 C2）
+12 files changed, 2060 insertions(+)
+```
+
+提交后工作区与暂存区均干净：
+
+```text
+$ git status --short
+（空）
+
+$ git diff --stat
+（空）
+
+$ git diff --cached --stat
+（空）
+```
+
+权重未进入提交：
+
+```text
+$ git ls-tree -r --name-only HEAD | grep -i "\.onnx"
+（无输出）
+
+$ git check-ignore -v local_models/det_500m.onnx
+.gitignore:43:*.onnx	local_models/det_500m.onnx
+```
+
+`local_models/det_500m.onnx` 位于仓库目录内，但被 `*.onnx` 忽略，未进入 Git；
+本次提交只包含代码、测试和文档。本报告随后另有一次仅修改本章节的 docs 提交。
 
 ```text
 分支：main
-HEAD：e88fed0cca5988dcc9b902349f0e406d4b140fe0
+实现提交：b04a75a
+上游：origin/main（main 跟踪 origin/main）
 ```
 
 ---
@@ -358,7 +393,7 @@ HEAD：e88fed0cca5988dcc9b902349f0e406d4b140fe0
 | 重新训练 ArcFace | 否 |
 | 下载 / 复制训练数据集 | 否 |
 | 提交第三方检测权重 | 否（权重在 `local_models/`，且 `*.onnx` 被忽略） |
-| commit / push / merge | commit：按用户要求执行一次；push / merge：否 |
+| commit / push / merge | commit：已按用户要求执行（实现提交 + 本节状态修订）；push：按用户要求推送 `origin/main`；merge：否 |
 
 未执行 `git reset --hard`、`git clean`。工作区原有的用户改动（若有）未被覆盖。
 
