@@ -44,3 +44,12 @@ logs/
 
 # Formal delivery package (handed to member A as a zip; keep out of Git)
 ArcFace_formal-run/
+
+# Stage C3 local face feature databases / extracted feature files
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.npy
+*.npz
