@@ -1,0 +1,15 @@
+# Local Web backend dependencies for Stage C5-R2.
+# Kept separate from requirements.txt / requirements-face.txt so the training
+# and desktop inference environments are unchanged.
+#
+# Install:
+#   pip install -r requirements-web.txt
+#
+# FastAPI / Uvicorn / Pydantic are required by the C5 Web task.  python-multipart
+# is required for multipart image uploads.  httpx is used by FastAPI's
+# TestClient in the API tests.
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+pydantic>=2.7,<3
+python-multipart>=0.0.9
+httpx>=0.27,<1

@@ -6,7 +6,7 @@
 | 日期 | 2026-12-04 |
 | 机器 | Windows 11 / RTX 5070 Laptop GPU（8 GB） |
 | 环境 | `D:\ANACONDA\envs\mygame` / Python 3.13.18 / torch 2.9.1+cu130 |
-| 项目 | `E:\E盘桌面\机器学习\大作业\ArcFace-Reproduction`（main @ `ec18f79`） |
+| 项目 | `<REPO_ROOT>`（main @ `ec18f79`） |
 | 阶段 | 0–7 全部执行完毕 |
 
 ---
@@ -137,7 +137,7 @@ tests/test_training_trainer.py::TrainerTest::test_cuda_amp_smoke   PASSED (1 pas
 
 ```powershell
 # 测试（带真实数据）
-$env:ARCFACE_DATASET_ROOT="E:\E盘桌面\机器学习\大作业\faces_webface_112x112\faces_webface_112x112"
+$env:ARCFACE_DATASET_ROOT="<DATASET_ROOT>"
 python -m pytest tests -q
 
 # AMP 完整 Epoch（阶段 4）

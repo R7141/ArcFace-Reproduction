@@ -27,7 +27,7 @@
 | 字段 | 值 |
 |---|---|
 | 数据集名称 | InsightFace `faces_webface_112x112` |
-| 本地路径（不入库） | `A:\桌面\机器学习\faces_webface_112x112` |
+| 本地路径（不入库） | `<USER_HOME>\Desktop\机器学习\faces_webface_112x112` |
 | 获取渠道 | **待确认**（成员 B 提供的本地副本） |
 | 获取日期 | **待确认** |
 | 版本 / 发布批次 | **待确认**；`property` 内容为 `10572,112,112`；文件 mtime 为 2017-12-14（train 与多数 bin）和 2018-05-22（calfw/cplfw），仅作参考，不是权威版本号 |
@@ -101,7 +101,7 @@ sha256sum casia-webface.tar.gz                   # Linux / Git Bash
 | 版本 / pairs 文件 | **待确认**；包内 `lfw.bin` 实测 12,000 图 / 6,000 对 |
 | 许可 / 使用限制 | **待确认**（以官方/渠道说明为准） |
 | 压缩包 SHA-256 | 不适用；`lfw.bin` 文件哈希见 §2 |
-| 本地路径（不入库） | `A:\桌面\机器学习\faces_webface_112x112\lfw.bin` |
+| 本地路径（不入库） | `<USER_HOME>\Desktop\机器学习\faces_webface_112x112\lfw.bin` |
 | 用途 | 计划用于 3.4 的官方 10-fold 验证协议；**本分支尚未实现**，**不参与训练** |
 
 注意：LFW 的身份只用于验证 pairs，**不得**合并进 CASIA 分类头的 `class_to_idx`。

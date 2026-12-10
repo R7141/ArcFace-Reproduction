@@ -450,7 +450,7 @@ A:/Miniconda3/envs/arcface-a/python.exe -m unittest tests.test_training_monitor 
 日志：
 
 ```text
-C:\Users\郭\AppData\Local\Temp\stage-a2-r1-monitor-tests.log
+<USER_HOME>\AppData\Local\Temp\stage-a2-r1-monitor-tests.log
 ```
 
 结果：
@@ -497,7 +497,7 @@ A:/Miniconda3/envs/arcface-a/python.exe -m unittest tests.test_train_script -v
 日志：
 
 ```text
-C:\Users\郭\AppData\Local\Temp\stage-a2-r1-train-script-tests.log
+<USER_HOME>\AppData\Local\Temp\stage-a2-r1-train-script-tests.log
 ```
 
 结果：
@@ -552,14 +552,14 @@ OK (skipped=2)
 命令：
 
 ```bash
-ARCFACE_DATASET_ROOT="A:\桌面\机器学习\faces_webface_112x112" \
+ARCFACE_DATASET_ROOT="<USER_HOME>\Desktop\机器学习\faces_webface_112x112" \
   A:/Miniconda3/envs/arcface-a/python.exe -m unittest discover -s tests -t .
 ```
 
 日志：
 
 ```text
-C:\Users\郭\AppData\Local\Temp\stage-a2-r1-full-tests-standard.log
+<USER_HOME>\AppData\Local\Temp\stage-a2-r1-full-tests-standard.log
 ```
 
 `unittest` 输出：
@@ -572,7 +572,7 @@ OK (skipped=4)
 详细 passed / skipped 计数来自同一套件的 instrumented run：
 
 ```text
-C:\Users\郭\AppData\Local\Temp\stage-a2-r1-full-tests.log
+<USER_HOME>\AppData\Local\Temp\stage-a2-r1-full-tests.log
 ```
 
 统计口径：
@@ -789,7 +789,7 @@ Stage A2 完成：
 完整套件日志：
 
 ```text
-C:\Users\郭\AppData\Local\Temp\stage-a2-r1-full-tests.log
+<USER_HOME>\AppData\Local\Temp\stage-a2-r1-full-tests.log
 ```
 
 `git diff --check`：exit 0。正式训练未执行；本地提交见 A2-R1 报告第 9 节。

@@ -57,8 +57,8 @@ exists        = False
 
 即默认配置指向仓库内不存在的占位路径。实际数据位于：
 
-- 成员 A：`A:\桌面\机器学习\faces_webface_112x112`
-- 成员 B：`E:\E盘桌面\机器学习\大作业\faces_webface_112x112\faces_webface_112x112`
+- 成员 A：`<USER_HOME>\Desktop\机器学习\faces_webface_112x112`
+- 成员 B：`<DATASET_ROOT>`
 
 ### 1.3 现有 GPU 证据摘要
 
@@ -168,14 +168,14 @@ DataPipelineError: dataset file not found: <path>
 成员 A（CPU）：
 
 ```powershell
-$env:ARCFACE_DATASET_ROOT = 'A:\桌面\机器学习\faces_webface_112x112'
+$env:ARCFACE_DATASET_ROOT = '<USER_HOME>\Desktop\机器学习\faces_webface_112x112'
 python scripts/train.py --config configs/train.yaml --device cpu
 ```
 
 成员 B（RTX 5070）：
 
 ```powershell
-$env:ARCFACE_DATASET_ROOT = 'E:\E盘桌面\机器学习\大作业\faces_webface_112x112\faces_webface_112x112'
+$env:ARCFACE_DATASET_ROOT = '<DATASET_ROOT>'
 python scripts/train.py --config configs/train.gpu.yaml --device cuda
 ```
 

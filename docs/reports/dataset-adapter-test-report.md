@@ -5,7 +5,7 @@
 | 报告日期 | 2026-12-02（B 首轮）/ 2026-12-03（A RC2 复核） |
 | 分支 | `feature/dataset-adapter`（基于 `2219f76`） |
 | 机器 | 成员 B：Windows 11 + RTX 5070；成员 A RC2：Windows 11 + CPU（`arcface-a`） |
-| 数据集 | InsightFace `faces_webface_112x112`（B：`E:\E盘桌面\...`；A RC2：`A:\桌面\机器学习\faces_webface_112x112`） |
+| 数据集 | InsightFace `faces_webface_112x112`（B：`<USER_HOME>\Desktop\...`；A RC2：`<USER_HOME>\Desktop\机器学习\faces_webface_112x112`） |
 | 结论 | 成员 B 首轮：58 项新增、192 项全量通过；**成员 A RC2：合成 57 项，全量 200 项 passed（设置 `ARCFACE_DATASET_ROOT` 时 0 skipped）** |
 
 > 本报告区分「**实测结果**」与「**未验证事项**」。未实测的内容一律列入 §7，不臆测。
@@ -151,7 +151,7 @@ python scripts/check_insightface_dataset.py --root "<...>" --scan boundary --sam
 
 环境：Windows 11、`A:\Miniconda3\envs\arcface-a\python.exe`、Python 3.13.18、
 PyTorch 2.15.0+cpu、CUDA 不可用。
-数据目录：`A:\桌面\机器学习\faces_webface_112x112`；`train.rec / .idx / .lst / property`
+数据目录：`<USER_HOME>\Desktop\机器学习\faces_webface_112x112`；`train.rec / .idx / .lst / property`
 的 SHA-256 与 §4.1 完全一致。
 
 | 指标 | 实测值 |

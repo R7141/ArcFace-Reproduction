@@ -53,3 +53,17 @@ ArcFace_formal-run/
 *.sqlite-*
 *.npy
 *.npz
+
+# Demo data: commit manifest/README/.gitkeep only; real photos stay local
+demo_data/**/*.jpg
+demo_data/**/*.jpeg
+demo_data/**/*.png
+demo_data/**/*.bmp
+demo_data/**/*.webp
+
+# Local demo manifest (may contain a local identity mapping; never commit)
+demo_data/manifest.json
+
+# Web frontend build artifacts
+web/node_modules/
+web/dist/

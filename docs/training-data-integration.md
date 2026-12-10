@@ -107,13 +107,13 @@ Windows 示例：
 
 ```powershell
 # 设置数据集目录（绝对路径）
-$env:ARCFACE_DATASET_ROOT="A:\桌面\机器学习\faces_webface_112x112"
+$env:ARCFACE_DATASET_ROOT="<USER_HOME>\Desktop\机器学习\faces_webface_112x112"
 
 # CPU（成员 A）
 python scripts/train.py --config configs/train.yaml --device cpu
 
 # GPU（成员 B）
-$env:ARCFACE_DATASET_ROOT="E:\E盘桌面\机器学习\大作业\faces_webface_112x112\faces_webface_112x112"
+$env:ARCFACE_DATASET_ROOT="<DATASET_ROOT>"
 python scripts/train.py --config configs/train.gpu.yaml --device cuda
 
 # 单次 CLI 覆盖，优先级高于环境变量和 YAML
@@ -318,7 +318,7 @@ python -m unittest tests.test_training_config tests.test_class_mapping tests.tes
 python -m unittest discover -s tests -t .
 
 # 真实 RecordIO（必须实际执行）
-set ARCFACE_DATASET_ROOT=A:\桌面\机器学习\faces_webface_112x112
+set ARCFACE_DATASET_ROOT=<USER_HOME>\Desktop\机器学习\faces_webface_112x112
 python -m unittest tests.test_training_real -v
 ```
 

@@ -206,7 +206,7 @@ python scripts/train.py --config configs/train.formal.yaml --device cuda
 # 3) 六集评估
 python scripts/evaluate_verification.py `
   --checkpoint D:\ArcFace_formal-run\checkpoints\last.pt `
-  --bins-dir E:\E盘桌面\机器学习\大作业\faces_webface_112x112\faces_webface_112x112 `
+  --bins-dir <DATASET_ROOT> `
   --device cuda --batch-size 256 --folds 10 `
   --only lfw.bin --json D:\ArcFace_formal-run\evaluation\lfw.json
 # 其余五集替换 --only / --json

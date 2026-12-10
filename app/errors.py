@@ -34,6 +34,7 @@ from recognition import (
 __all__ = [
     "AppError",
     "ConfigError",
+    "DuplicateIdentityError",
     "InputValidationError",
     "NotConfiguredError",
     "configure_logging",
@@ -55,6 +56,10 @@ class NotConfiguredError(AppError):
 
 class InputValidationError(AppError):
     """A user-supplied path or field is invalid."""
+
+
+class DuplicateIdentityError(AppError):
+    """An identity name already exists in the feature store."""
 
 
 def friendly_error(exc: BaseException) -> str:
@@ -106,7 +111,7 @@ def friendly_error(exc: BaseException) -> str:
 def configure_logging(log_path: str | Path = "logs/gui.log") -> logging.Logger:
     """Create a file logger that never receives images or embeddings."""
 
-    logger = logging.getLogger("app.gui")
+    logger = logging.getLogger("app")
     if logger.handlers:
         return logger
     logger.setLevel(logging.INFO)

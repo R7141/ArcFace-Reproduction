@@ -121,14 +121,14 @@ OK
 完整：
 
 ```bash
-ARCFACE_DATASET_ROOT="A:\桌面\机器学习\faces_webface_112x112" \
+ARCFACE_DATASET_ROOT="<USER_HOME>\Desktop\机器学习\faces_webface_112x112" \
   A:/Miniconda3/envs/arcface-a/python.exe -m unittest discover -s tests -t .
 ```
 
 日志：
 
 ```text
-C:\Users\郭\AppData\Local\Temp\stage-a1-r1-full-tests.log
+<USER_HOME>\AppData\Local\Temp\stage-a1-r1-full-tests.log
 ```
 
 结果：

@@ -1,0 +1,40 @@
+{
+  "identities": [
+    {
+      "id": "person_a",
+      "name": "Person A",
+      "images": [
+        "identities/person_a/a1.jpg",
+        "identities/person_a/a2.jpg",
+        "identities/person_a/a3.jpg"
+      ]
+    },
+    {
+      "id": "person_b",
+      "name": "Person B",
+      "images": [
+        "identities/person_b/b1.jpg",
+        "identities/person_b/b2.jpg",
+        "identities/person_b/b3.jpg"
+      ]
+    },
+    {
+      "id": "person_c",
+      "name": "Person C",
+      "images": [
+        "identities/person_c/c1.jpg",
+        "identities/person_c/c2.jpg",
+        "identities/person_c/c3.jpg"
+      ]
+    }
+  ],
+  "unknown": {
+    "id": "person_d",
+    "name": "Unknown D",
+    "images": [
+      "unknown/person_d/d1.jpg",
+      "unknown/person_d/d2.jpg",
+      "unknown/person_d/d3.jpg"
+    ]
+  }
+}

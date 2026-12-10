@@ -1,1 +1,1 @@
-"""Stage C5 GUI package for the ArcFace recognition demo."""
+"""ArcFace-Reproduction application package (Web backend + shared services)."""

@@ -16,11 +16,13 @@ from recognition import FaceSearcher, FaceVerifier, SearchResult, VerificationRe
 from .config import AppConfig
 from .errors import (
     AppError,
+    DuplicateIdentityError,
     InputValidationError,
     NotConfiguredError,
 )
 
 __all__ = [
+    "BatchRegistrationResult",
     "ImageAnalysis",
     "IdentitySummary",
     "RecognitionController",
@@ -67,6 +69,15 @@ class RegistrationResult:
     det_score: float
     embedding_dim: int
     embedding_norm: float
+
+
+@dataclass(frozen=True)
+class BatchRegistrationResult:
+    identity_id: str
+    feature_ids: tuple[str, ...]
+    det_scores: tuple[float, ...]
+    embedding_dims: tuple[int, ...]
+    embedding_norms: tuple[float, ...]
 
 
 def _safe_close(resource: Any) -> None:
@@ -284,3 +295,58 @@ class RecognitionController:
             embedding_dim=int(embedding.shape[0]),
             embedding_norm=norm,
         )
+
+    def register_identity(
+        self, name: str, image_paths: list[str | Path]
+    ) -> BatchRegistrationResult:
+        """Preflight all images, then create identity + features atomically.
+
+        Detection, alignment and embedding extraction happen for every image
+        before the database method is called.  Any failure therefore leaves the
+        store untouched.  The store method inserts the identity and all feature
+        rows in one SQLite transaction.
+        """
+
+        self._require_configured()
+        if not isinstance(name, str) or not name.strip():
+            raise InputValidationError("身份名称不能为空")
+        if not isinstance(image_paths, list) or not image_paths:
+            raise InputValidationError("请至少提供一张注册图片")
+        cleaned = name.strip()
+        if any(item.name == cleaned for item in self._store.list_identities()):
+            raise DuplicateIdentityError("身份名称已存在")
+
+        extracted: list[tuple[Any, np.ndarray, float, Path]] = []
+        for raw_path in image_paths:
+            file_path = self._validate_path(raw_path)
+            result, embedding, norm = self._extract(file_path)
+            extracted.append((result, embedding, norm, file_path))
+
+        features: list[dict[str, Any]] = []
+        for result, embedding, _norm, file_path in extracted:
+            meta = result.checkpoint_meta
+            features.append(
+                {
+                    "embedding": embedding,
+                    "checkpoint_sha256": meta.sha256,
+                    "extractor_version": meta.extractor_version,
+                    "checkpoint_format_version": meta.format_version,
+                    "source_label": file_path.name,
+                }
+            )
+        identity_id, feature_ids = self._store.create_identity_with_features(
+            cleaned, features
+        )
+        return BatchRegistrationResult(
+            identity_id=identity_id,
+            feature_ids=tuple(feature_ids),
+            det_scores=tuple(float(item[0].det_score) for item in extracted),
+            embedding_dims=tuple(int(item[1].shape[0]) for item in extracted),
+            embedding_norms=tuple(float(item[2]) for item in extracted),
+        )
+
+    def delete_identity(self, identity_id: str) -> None:
+        self._require_configured()
+        if not isinstance(identity_id, str) or not identity_id:
+            raise InputValidationError("identity_id 不能为空")
+        self._store.delete_identity(identity_id)

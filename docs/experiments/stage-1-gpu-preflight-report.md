@@ -11,7 +11,7 @@
 | Python / torch | 3.13.18 / 2.9.1+cu130 |
 | GPU | RTX 5070 Laptop GPU，8151 MiB，sm_120 |
 | 驱动 / CUDA | 582.05 / 13.0 |
-| 数据根 | `E:\E盘桌面\机器学习\大作业\faces_webface_112x112\faces_webface_112x112` |
+| 数据根 | `<DATASET_ROOT>` |
 
 | 文件 | 字节数 | SHA-256 |
 |---|---:|---|

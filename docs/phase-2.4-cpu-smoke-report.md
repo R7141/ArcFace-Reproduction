@@ -126,6 +126,6 @@ A:\Miniconda3\envs\arcface-a\python.exe -m unittest discover -s tests -t . -v
 ## 9. 复现方式
 
 ```bash
-cd A:\桌面\ArcFace-Reproduction
+cd <USER_HOME>\Desktop\ArcFace-Reproduction
 A:\Miniconda3\envs\arcface-a\python.exe -m unittest tests.test_model_smoke -v
 ```

@@ -171,13 +171,13 @@ build_training_dataset(config)
 # CPU
 python scripts/train.py `
     --config configs/train.yaml `
-    --dataset-root "A:\桌面\机器学习\faces_webface_112x112" `
+    --dataset-root "<USER_HOME>\Desktop\机器学习\faces_webface_112x112" `
     --device cpu
 
 # GPU
 python scripts/train.py `
     --config configs/train.gpu.yaml `
-    --dataset-root "E:\E盘桌面\机器学习\大作业\faces_webface_112x112\faces_webface_112x112" `
+    --dataset-root "<DATASET_ROOT>" `
     --device cuda
 ```
 
@@ -194,11 +194,11 @@ CLI 参数兼容性：
 
 ```powershell
 # 成员 A
-$env:ARCFACE_DATASET_ROOT = "A:\桌面\机器学习\faces_webface_112x112"
+$env:ARCFACE_DATASET_ROOT = "<USER_HOME>\Desktop\机器学习\faces_webface_112x112"
 python scripts/train.py --config configs/train.yaml --device cpu
 
 # 成员 B
-$env:ARCFACE_DATASET_ROOT = "E:\E盘桌面\机器学习\大作业\faces_webface_112x112\faces_webface_112x112"
+$env:ARCFACE_DATASET_ROOT = "<DATASET_ROOT>"
 python scripts/train.py --config configs/train.gpu.yaml --device cuda
 ```
 
@@ -249,7 +249,7 @@ GPU Profile 是临时基线，不代表已完成收敛验证。
 执行：
 
 ```bash
-ARCFACE_DATASET_ROOT="A:\桌面\机器学习\faces_webface_112x112" \
+ARCFACE_DATASET_ROOT="<USER_HOME>\Desktop\机器学习\faces_webface_112x112" \
   A:/Miniconda3/envs/arcface-a/python.exe -m unittest discover -s tests -t .
 ```
 
@@ -263,7 +263,7 @@ OK (skipped=2)
 完整原始日志：
 
 ```text
-C:\Users\郭\AppData\Local\Temp\training-path-final-tests.log
+<USER_HOME>\AppData\Local\Temp\training-path-final-tests.log
 ```
 
 统计：
@@ -425,7 +425,7 @@ tests/test_data_pipeline.py
 
 - 测试框架：Python 标准库 `unittest`；
 - 完整命令见 §7；
-- 原始日志：`C:\Users\郭\AppData\Local\Temp\training-path-final-tests.log`；
+- 原始日志：`<USER_HOME>\AppData\Local\Temp\training-path-final-tests.log`；
 - `Ran 363 tests ... OK (skipped=2)`；
 - 收集 364、执行/testsRun 363、通过 362、失败 0、跳过 2、error 0。
 

@@ -27,7 +27,7 @@
 | cuDNN | 91200 |
 | 关键依赖 | opencv 4.12.0.88 / pillow 11.3.0 / pandas 2.3.3 / matplotlib 3.10.9 / scipy 1.18.1 / scikit-learn 1.9.1 / PyYAML 6.0.4 / tqdm 4.67.1 / pytest 9.2.0 |
 
-> 注意：任务书原始指定的 `C:\Users\23868\.conda\envs\mygame` 在本机**不存在**，实际环境为
+> 注意：任务书原始指定的 `<USER_HOME>\.conda\envs\mygame` 在本机**不存在**，实际环境为
 > `D:\ANACONDA\envs\mygame`（阶段 0 已记录）。后续所有命令均使用后者。
 
 ## 3. CUDA 基础运算（实测）
@@ -63,7 +63,7 @@
 | `property` | 14 B | ✅ | `10572,112,112` |
 | 六个验证集 `.bin` | 12,000–14,000 图 / 6,000–7,000 对 | ✅ | 见数据适配报告 |
 
-数据根目录：`E:\E盘桌面\机器学习\大作业\faces_webface_112x112\faces_webface_112x112`。
+数据根目录：`<DATASET_ROOT>`。
 
 ## 6. 数据加载能力（阶段 2 实测）
 

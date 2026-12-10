@@ -23,7 +23,7 @@
 
 | 参数 | 取值 | 依据 |
 |---|---|---|
-| `dataset_root` | `E:/E盘桌面/机器学习/大作业/faces_webface_112x112/faces_webface_112x112`（绝对路径） | B2 实测存在；修复候选 YAML 的相对路径问题 |
+| `dataset_root` | `<DATASET_ROOT>`（绝对路径） | B2 实测存在；修复候选 YAML 的相对路径问题 |
 | `dataset_type` | recordio | 既有数据形态（B2） |
 | `batch_size` | **64** | Stage 5 实测 0.51 GB reserved、~2,900 samples/s；Stage 6 性能；8 GB 显存余量充足 |
 | `num_workers` / `persistent_workers` | **4 / true** | Stage 1 两个完整 Epoch 验证稳定；数据加载占比下降 |

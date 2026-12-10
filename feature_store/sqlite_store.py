@@ -296,6 +296,89 @@ class SQLiteFeatureStore:
             raise FeatureStoreError(f"failed to create identity: {exc}") from exc
         return identity_id
 
+    def create_identity_with_features(
+        self,
+        name: str,
+        features: list[dict[str, Any]],
+    ) -> tuple[str, list[str]]:
+        """Create one identity and all of its features in a single transaction.
+
+        Every embedding is validated before the transaction starts.  If any
+        insert fails the SQLite context manager rolls back the identity and all
+        feature rows, so callers never observe a partially registered identity.
+        """
+
+        self._require_open()
+        if not isinstance(name, str):
+            raise TypeError(f"name must be a str, got {type(name).__name__}")
+        cleaned = name.strip()
+        if not cleaned:
+            raise ValueError("identity name must not be empty")
+        if not isinstance(features, list) or not features:
+            raise ValueError("features must be a non-empty list")
+
+        prepared: list[tuple[Any, ...]] = []
+        now = _utc_now()
+        identity_id = uuid.uuid4().hex
+        feature_ids: list[str] = []
+        for feature in features:
+            if not isinstance(feature, dict):
+                raise ValueError("each feature must be a dict")
+            embedding = self._validate_embedding(feature.get("embedding"))
+            sha = self._validate_sha256(feature.get("checkpoint_sha256"))
+            version = self._validate_extractor_version(
+                feature.get("extractor_version")
+            )
+            format_version = feature.get("checkpoint_format_version")
+            if (
+                isinstance(format_version, bool)
+                or not isinstance(format_version, int)
+                or format_version != 2
+            ):
+                raise ValueError(
+                    "checkpoint_format_version must be 2, "
+                    f"got {format_version!r}"
+                )
+            label = self._validate_source_label(feature.get("source_label"))
+            feature_id = uuid.uuid4().hex
+            feature_ids.append(feature_id)
+            prepared.append(
+                (
+                    feature_id,
+                    identity_id,
+                    embedding.astype("<f4", copy=False).tobytes(),
+                    EMBEDDING_DIM,
+                    "l2",
+                    sha,
+                    format_version,
+                    version,
+                    now,
+                    label,
+                )
+            )
+
+        try:
+            with self._conn:
+                self._conn.execute(
+                    "INSERT INTO identities "
+                    "(identity_id, name, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?)",
+                    (identity_id, cleaned, now, now),
+                )
+                self._conn.executemany(
+                    "INSERT INTO face_features "
+                    "(feature_id, identity_id, embedding, embedding_dim, "
+                    " normalization, checkpoint_sha256, checkpoint_format_version, "
+                    " extractor_version, created_at, source_label) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    prepared,
+                )
+        except sqlite3.Error as exc:
+            raise FeatureStoreError(
+                f"failed to create identity with features: {exc}"
+            ) from exc
+        return identity_id, feature_ids
+
     def get_identity(self, identity_id: str) -> Identity:
         self._require_open()
         row = self._conn.execute(
